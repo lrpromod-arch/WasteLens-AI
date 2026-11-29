@@ -6,6 +6,8 @@ from backend.app.schemas.schemas import (
     RecoveryAssessmentResponse,
     MaterialReferenceResponse,
     MessageResponse,
+    AnalyzeResponse,
+    AnalyzeRecoveryDetail,
 )
 
 __all__ = [
@@ -16,4 +18,6 @@ __all__ = [
     "RecoveryAssessmentResponse",
     "MaterialReferenceResponse",
     "MessageResponse",
+    "AnalyzeResponse",
+    "AnalyzeRecoveryDetail",
 ]

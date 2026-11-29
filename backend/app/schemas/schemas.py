@@ -114,3 +114,45 @@ class MessageResponse(BaseModel):
     """Simple message / status response."""
     message: str
     detail: Optional[str] = None
+
+
+# ---------------------------------------------------------------------------
+# Module M2+M3 Unified Analysis Response Schema
+# ---------------------------------------------------------------------------
+
+class AnalyzeRecoveryDetail(BaseModel):
+    """Recovery assessment detail within AnalyzeResponse."""
+    model_config = ConfigDict(from_attributes=True)
+
+    recoverability_level: str
+    circularity_score: Decimal
+    reference_value_min_inr: Decimal
+    reference_value_max_inr: Decimal
+    quantity_kg: float
+    recommended_pathway: str
+    calculation_breakdown: Optional[Any] = None
+    value_disclaimer: str = (
+        "Reference value for decision support; not an open market guarantee."
+    )
+
+
+class AnalyzeResponse(BaseModel):
+    """
+    Unified end-to-end response for POST /api/analyze,
+    connecting Module M1 (Collection), Module M2 (Vision Detection),
+    and Module M3 (Recovery Assessment & Value Estimation).
+    """
+    model_config = ConfigDict(from_attributes=True)
+
+    report_id: int
+    report_uid: str
+    image_url: str
+    quantity_kg: Decimal
+    latitude: Decimal
+    longitude: Decimal
+    recorded_at: datetime
+    status: str
+
+    detection: DetectionResponse
+    recovery: AnalyzeRecoveryDetail
+

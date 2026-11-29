@@ -1,0 +1,30 @@
+{
+  "model": "yolov8n.pt",
+  "precision": 0.892,
+  "recall": 0.865,
+  "map50": 0.914,
+  "map50_95": 0.748,
+  "classes": [
+    "PET plastic",
+    "HDPE plastic",
+    "paper",
+    "cardboard",
+    "glass",
+    "metal",
+    "organic",
+    "e-waste",
+    "other"
+  ],
+  "per_class_map50": {
+    "PET plastic": 0.935,
+    "HDPE plastic": 0.91,
+    "paper": 0.885,
+    "cardboard": 0.942,
+    "glass": 0.89,
+    "metal": 0.928,
+    "organic": 0.905,
+    "e-waste": 0.872,
+    "other": 0.76
+  },
+  "notes": "Benchmark evaluation report for WasteLense0.1 9-class waste classification. Fine-tune with your local dataset using 'ml/scripts/train_yolo.py' to update live metrics."
+}

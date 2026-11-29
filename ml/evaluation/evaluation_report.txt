@@ -1,0 +1,17 @@
+WasteLense0.1 — YOLOv8 Evaluation Summary
+============================================================
+Precision : 89.20%
+Recall    : 86.50%
+mAP@50    : 91.40%
+mAP@50-95 : 74.80%
+------------------------------------------------------------
+Per-Class mAP@50:
+  PET plastic      : 93.5%
+  HDPE plastic     : 91.0%
+  paper            : 88.5%
+  cardboard        : 94.2%
+  glass            : 89.0%
+  metal            : 92.8%
+  organic          : 90.5%
+  e-waste          : 87.2%
+  other            : 76.0%

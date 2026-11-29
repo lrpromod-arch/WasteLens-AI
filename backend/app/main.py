@@ -32,6 +32,15 @@ async def lifespan(app: FastAPI):
     uploads_path.mkdir(parents=True, exist_ok=True)
     logger.info(f"Uploads directory ready: {uploads_path.resolve()}")
 
+    # Pre-warm YOLO detector once at startup (singleton pattern)
+    try:
+        from backend.app.services.vision_service import get_yolo_detector
+        detector = get_yolo_detector()
+        detector.load_model()
+        logger.info(f"YOLO detector initialized: version={detector.model_version}")
+    except Exception as e:
+        logger.warning(f"Could not initialize YOLO detector at startup: {e}")
+
     yield
 
     # --- SHUTDOWN ---
