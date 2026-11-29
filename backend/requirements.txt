@@ -1,4 +1,4 @@
-# Core Web & API Framework
+# Web Framework & API
 fastapi==0.115.5
 uvicorn[standard]==0.32.1
 pydantic==2.10.3
@@ -13,17 +13,14 @@ alembic==1.14.0
 PyMySQL==1.1.1
 cryptography==44.0.0
 
-# Deep Learning & Computer Vision
-torch>=2.2.0
-torchvision>=0.17.0
-ultralytics>=8.3.0
-opencv-python-headless==4.10.0.84
+# Security & Utilities
+bcrypt==4.2.1
 
-# Machine Learning & Data Processing
-scikit-learn==1.5.2
+# Data Science & Computer Vision
 pandas==2.2.3
 numpy==1.26.4
-joblib==1.4.2
+scikit-learn==1.5.2
+opencv-python==4.10.0.84
 
 # Testing & Code Quality
 pytest==8.3.4
