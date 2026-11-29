@@ -1,7 +1,7 @@
 """Initial schema migration for WasteLense0.1
 
 Revision ID: 0001_initial_schema
-Revises: 
+Revises:
 Create Date: 2026-11-09 20:55:00.000000
 
 """

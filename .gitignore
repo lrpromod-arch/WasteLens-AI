@@ -49,9 +49,11 @@ pnpm-debug.log*
 *.pt
 *.pth
 *.onnx
+*.joblib
 ml/models/*.pt
 ml/models/*.pth
 ml/models/*.onnx
+ml/models/*.joblib
 runs/
 wandb/
 data/raw/

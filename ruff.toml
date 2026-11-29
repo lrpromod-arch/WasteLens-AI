@@ -1,0 +1,10 @@
+# Ruff configuration for WasteLense0.1
+line-length = 120
+
+[lint]
+select = ["E", "F", "W"]
+ignore = ["E501"]
+
+[lint.per-file-ignores]
+"*.ipynb" = ["E402", "F401", "I001"]
+"backend/tests/*" = ["E402", "F401"]

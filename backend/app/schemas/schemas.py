@@ -156,3 +156,145 @@ class AnalyzeResponse(BaseModel):
     detection: DetectionResponse
     recovery: AnalyzeRecoveryDetail
 
+
+# ---------------------------------------------------------------------------
+# Module M4 Spatial & Trend Analytics Schemas
+# ---------------------------------------------------------------------------
+
+class AnalyticsSummaryResponse(BaseModel):
+    """Aggregate KPI statistics for Admin Dashboard cards."""
+    total_reports: int
+    total_quantity_kg: float
+    recyclable_share_pct: float
+    average_circularity_score: float
+    active_hotspots_count: int
+    top_material: str
+    total_reference_value_min_inr: float
+    total_reference_value_max_inr: float
+
+
+class HotspotItem(BaseModel):
+    """Geospatial hotspot cluster detected via DBSCAN."""
+    id: Optional[int] = None
+    cluster_identifier: str
+    centroid_lat: float
+    centroid_lng: float
+    report_count: int
+    total_quantity_kg: float
+    primary_waste_type: str
+    severity_score: float
+    radius_meters: Optional[float] = None
+    generated_at: Optional[datetime] = None
+
+
+class HotspotsResponse(BaseModel):
+    """List of detected geospatial waste clusters."""
+    total_clusters: int
+    noise_points_count: int
+    hotspots: List[HotspotItem]
+
+
+class MaterialDistributionItem(BaseModel):
+    """Waste composition item."""
+    material: str
+    report_count: int
+    total_quantity_kg: float
+    share_pct: float
+
+
+class TrendPoint(BaseModel):
+    """Time-series daily/weekly data point."""
+    date: str
+    quantity_kg: float
+    report_count: int
+    avg_circularity: float
+
+
+class TrendsResponse(BaseModel):
+    """Historical timeline and category composition trends."""
+    timeframe_days: int
+    timeline: List[TrendPoint]
+    composition: List[MaterialDistributionItem]
+
+
+# ---------------------------------------------------------------------------
+# Module M5 Predictive Forecasting Schemas
+# ---------------------------------------------------------------------------
+
+class ForecastPoint(BaseModel):
+    """Future projected daily waste point with confidence bounds."""
+    date: str
+    predicted_kg: float
+    lower_bound_kg: float
+    upper_bound_kg: float
+
+
+class ForecastResponse(BaseModel):
+    """Predictive waste forecasting series and evaluation metrics."""
+    target_metric: str
+    horizon_days: int
+    model_type: str
+    mae_score: float
+    rmse_score: float
+    growth_rate_pct: float
+    growth_indicator: str  # e.g., "+12.4% next period"
+    historical: List[TrendPoint]
+    forecast: List[ForecastPoint]
+
+
+# ---------------------------------------------------------------------------
+# Module M6 Decision Support & What-If Schemas
+# ---------------------------------------------------------------------------
+
+class WhatIfRequest(BaseModel):
+    """What-if simulation parameters."""
+    segregation_improvement_pct: float = Field(
+        default=20.0, ge=0.0, le=100.0, description="Hypothetical segregation improvement %"
+    )
+    timeframe_days: int = Field(
+        default=30, ge=7, le=180, description="Simulation horizon in days"
+    )
+
+
+class WhatIfScenarioMetrics(BaseModel):
+    """Scenario outcome metrics."""
+    segregated_volume_kg: float
+    recoverable_value_min_inr: float
+    recoverable_value_max_inr: float
+    landfill_diversion_pct: float
+    avg_circularity_score: float
+
+
+class WhatIfDelta(BaseModel):
+    """Delta uplift between baseline and simulated scenario."""
+    volume_gain_kg: float
+    value_gain_min_inr: float
+    value_gain_max_inr: float
+    diversion_gain_pct: float
+    circularity_gain: float
+
+
+class WhatIfResponse(BaseModel):
+    """Comparative results of What-If scenario simulation."""
+    segregation_improvement_pct: float
+    timeframe_days: int
+    baseline: WhatIfScenarioMetrics
+    simulated: WhatIfScenarioMetrics
+    delta: WhatIfDelta
+    policy_summary: str
+
+
+class RecommendationResponse(BaseModel):
+    """Decision support operational policy or recommendation."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    title: str
+    category: str
+    description: str
+    impact_level: str
+    target_audience: str
+    is_active: bool
+    created_at: datetime
+
+
