@@ -11,9 +11,11 @@ import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import OperationalError
 
 from backend.app.core.config import settings
 from backend.app.api.v1.router import api_router
@@ -89,6 +91,19 @@ def create_application() -> FastAPI:
             "docs": "/docs",
             "api_base": settings.API_V1_STR,
         }
+
+    @app.exception_handler(OperationalError)
+    async def db_operational_error_handler(request: Request, exc: OperationalError):
+        logger.error(f"Database connection error on {request.url.path}: {exc}")
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={
+                "detail": (
+                    "MySQL database connection failed. Please update DB_PASSWORD in .env, "
+                    "ensure database 'wastelense0_1' exists, and run 'alembic -c backend/alembic.ini upgrade head'."
+                )
+            },
+        )
 
     @app.get("/health", tags=["Health"])
     async def health_check():
