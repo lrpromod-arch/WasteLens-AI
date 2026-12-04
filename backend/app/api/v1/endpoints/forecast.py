@@ -11,6 +11,8 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
+from backend.app.core.security import require_admin
+from backend.app.models.models import User
 from backend.app.schemas.schemas import ForecastResponse
 from backend.app.services import forecast_service
 
@@ -39,5 +41,6 @@ def get_forecast(
         description="Whether to record forecast projections in MySQL forecasts table",
     ),
     db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
 ):
     return forecast_service.generate_forecast(db, horizon_days=horizon_days, persist=persist)

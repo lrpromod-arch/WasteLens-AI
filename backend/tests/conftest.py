@@ -27,11 +27,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 os.environ["DATABASE_URL_OVERRIDE"] = "sqlite://"
 os.environ["DEBUG"] = "False"
 os.environ["UPLOAD_DIR"] = str(Path(__file__).resolve().parent / "test_uploads")
+os.environ["SECRET_KEY"] = "isolated-test-secret-key-for-sqlite-tests"
 
 from backend.app.core.database import Base, get_db
+from backend.app.core.security import get_current_user
+from backend.app.core.rate_limit import _local_counts
 from backend.app.models import (  # noqa: E402  — registers all models with Base
     MaterialReference,
 )
+from backend.app.models.models import User  # noqa: E402
 from backend.app.main import app  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -43,6 +47,7 @@ engine_test = create_engine(
     connect_args={"check_same_thread": False},
     poolclass=StaticPool,
 )
+
 
 # SQLite does not enforce FK constraints by default — enable them
 @event.listens_for(engine_test, "connect")
@@ -66,6 +71,36 @@ def override_get_db() -> Generator[Session, None, None]:
 app.dependency_overrides[get_db] = override_get_db
 
 
+@pytest.fixture()
+def test_admin_user(db_session: Session) -> User:
+    """Create an isolated admin identity for existing protected endpoint tests."""
+    user = User(
+        username="isolated-admin",
+        email="isolated-admin@example.test",
+        hashed_password="unused-test-hash",
+        role="admin",
+        is_active=True,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+    return user
+
+
+def override_current_user() -> User:
+    return User(
+        id=1,
+        username="isolated-admin",
+        email="isolated-admin@example.test",
+        hashed_password="unused-test-hash",
+        role="admin",
+        is_active=True,
+    )
+
+
+app.dependency_overrides[get_current_user] = override_current_user
+
+
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -74,7 +109,21 @@ app.dependency_overrides[get_db] = override_get_db
 @pytest.fixture(autouse=True)
 def setup_test_db():
     """Create all tables before each test, drop them afterwards."""
+    _local_counts.clear()
     Base.metadata.create_all(bind=engine_test)
+    session = TestingSessionLocal()
+    session.add(
+        User(
+            id=1,
+            username="isolated-admin",
+            email="isolated-admin@example.test",
+            hashed_password="unused-test-hash",
+            role="admin",
+            is_active=True,
+        )
+    )
+    session.commit()
+    session.close()
     yield
     Base.metadata.drop_all(bind=engine_test)
 
@@ -93,6 +142,15 @@ def db_session() -> Generator[Session, None, None]:
 def client() -> TestClient:
     """FastAPI test client with dependency overrides."""
     return TestClient(app)
+
+
+@pytest.fixture()
+def public_client() -> Generator[TestClient, None, None]:
+    """Client without the legacy admin override for authentication tests."""
+    app.dependency_overrides.pop(get_current_user, None)
+    client = TestClient(app)
+    yield client
+    app.dependency_overrides[get_current_user] = override_current_user
 
 
 @pytest.fixture()
@@ -142,14 +200,14 @@ def sample_image() -> tuple[str, io.BytesIO, str]:
         b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00"
         b"\xff\xdb\x00C\x00\x08\x06\x06\x07\x06\x05\x08\x07\x07\x07\t\t"
         b"\x08\n\x0c\x14\r\x0c\x0b\x0b\x0c\x19\x12\x13\x0f\x14\x1d\x1a"
-        b"\x1f\x1e\x1d\x1a\x1c\x1c $.\' \",#\x1c\x1c(7),01444\x1f\'9=82<.342"
+        b"\x1f\x1e\x1d\x1a\x1c\x1c $.' \",#\x1c\x1c(7),01444\x1f'9=82<.342"
         b"\xff\xc0\x00\x0b\x08\x00\x01\x00\x01\x01\x01\x11\x00"
         b"\xff\xc4\x00\x1f\x00\x00\x01\x05\x01\x01\x01\x01\x01\x01\x00"
         b"\x00\x00\x00\x00\x00\x00\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b"
         b"\xff\xc4\x00\xb5\x10\x00\x02\x01\x03\x03\x02\x04\x03\x05\x05\x04"
         b"\x04\x00\x00\x01}\x01\x02\x03\x00\x04\x11\x05\x12!1A\x06\x13Qa\x07"
         b"\x22q\x142\x81\x91\xa1\x08#B\xb1\xc1\x15R\xd1\xf0$3br\x82\t\n\x16"
-        b"\x17\x18\x19\x1a%&\'()*456789:CDEFGHIJSTUVWXYZcdefghijstuvwxyz"
+        b"\x17\x18\x19\x1a%&'()*456789:CDEFGHIJSTUVWXYZcdefghijstuvwxyz"
         b"\x83\x84\x85\x86\x87\x88\x89\x8a\x92\x93\x94\x95\x96\x97\x98\x99"
         b"\x9a\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xb2\xb3\xb4\xb5\xb6\xb7"
         b"\xb8\xb9\xba\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xd2\xd3\xd4\xd5"
@@ -169,4 +227,5 @@ def cleanup_test_uploads():
     upload_dir = Path(os.environ.get("UPLOAD_DIR", "backend/tests/test_uploads"))
     if upload_dir.exists():
         import shutil
+
         shutil.rmtree(upload_dir, ignore_errors=True)

@@ -114,9 +114,7 @@ class TestVisionService:
 class TestAnalyzeEndpoint:
     """Integration test for POST /api/analyze."""
 
-    def test_analyze_endpoint_end_to_end(
-        self, client: TestClient, sample_image, seed_materials, cleanup_test_uploads
-    ):
+    def test_analyze_endpoint_end_to_end(self, client: TestClient, sample_image, seed_materials, cleanup_test_uploads):
         filename, buf, content_type = sample_image
         resp = client.post(
             "/api/analyze",

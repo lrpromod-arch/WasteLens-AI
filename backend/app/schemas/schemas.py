@@ -1,5 +1,5 @@
 """
-Pydantic v2 request / response schemas for WasteLense0.1.
+Pydantic v2 request / response schemas for WasteLens 0.1.
 
 All monetary reference values are in INR and are illustrative
 reference benchmarks, not guaranteed market prices.
@@ -11,15 +11,71 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+def _validate_password_length(password: str) -> str:
+    if len(password.encode("utf-8")) > 72:
+        raise ValueError("Password must not exceed 72 UTF-8 bytes.")
+    return password
+
+
+class RegisterRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=50)
+    email: str = Field(min_length=5, max_length=120)
+    password: str = Field(min_length=12, max_length=128)
+    full_name: Optional[str] = Field(default=None, max_length=100)
+
+    @field_validator("password")
+    @classmethod
+    def password_fits_bcrypt(cls, password: str) -> str:
+        return _validate_password_length(password)
+
+
+class LoginRequest(BaseModel):
+    username_or_email: str = Field(min_length=3, max_length=120)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class PasswordResetRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=120)
+
+
+class PasswordResetConfirm(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    password: str = Field(min_length=12, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def password_fits_bcrypt(cls, password: str) -> str:
+        return _validate_password_length(password)
+
+
+class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+    email: str
+    full_name: Optional[str] = None
+    role: str
+    is_active: bool
+
+
+class AuthTokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: UserResponse
 
 
 # ---------------------------------------------------------------------------
 # Waste Report schemas
 # ---------------------------------------------------------------------------
 
+
 class WasteReportCreate(BaseModel):
     """Fields accepted when creating a report via form data (non-file fields)."""
+
     quantity_kg: float = Field(default=1.0, ge=0.1, le=500.0, description="Estimated weight in kilograms")
     latitude: float = Field(default=13.1672, ge=-90.0, le=90.0, description="Latitude of collection site")
     longitude: float = Field(default=77.5348, ge=-180.0, le=180.0, description="Longitude of collection site")
@@ -30,6 +86,7 @@ class WasteReportCreate(BaseModel):
 
 class DetectionResponse(BaseModel):
     """YOLO detection result for a single waste report."""
+
     model_config = ConfigDict(from_attributes=True)
 
     material_type: str
@@ -43,6 +100,7 @@ class DetectionResponse(BaseModel):
 
 class RecoveryAssessmentResponse(BaseModel):
     """Circularity and economic recovery assessment."""
+
     model_config = ConfigDict(from_attributes=True)
 
     recoverability_level: str
@@ -55,6 +113,7 @@ class RecoveryAssessmentResponse(BaseModel):
 
 class WasteReportResponse(BaseModel):
     """Full waste report including detection and recovery assessment."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -76,6 +135,7 @@ class WasteReportResponse(BaseModel):
 
 class WasteReportListResponse(BaseModel):
     """Paginated list of waste reports."""
+
     total: int
     page: int
     per_page: int
@@ -86,12 +146,14 @@ class WasteReportListResponse(BaseModel):
 # Material Reference schemas
 # ---------------------------------------------------------------------------
 
+
 class MaterialReferenceResponse(BaseModel):
     """
     Material reference record with illustrative INR value range.
     NOTE: Values are reference benchmarks for decision support,
     not guaranteed market prices.
     """
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -110,8 +172,10 @@ class MaterialReferenceResponse(BaseModel):
 # Generic response wrappers
 # ---------------------------------------------------------------------------
 
+
 class MessageResponse(BaseModel):
     """Simple message / status response."""
+
     message: str
     detail: Optional[str] = None
 
@@ -120,8 +184,10 @@ class MessageResponse(BaseModel):
 # Module M2+M3 Unified Analysis Response Schema
 # ---------------------------------------------------------------------------
 
+
 class AnalyzeRecoveryDetail(BaseModel):
     """Recovery assessment detail within AnalyzeResponse."""
+
     model_config = ConfigDict(from_attributes=True)
 
     recoverability_level: str
@@ -131,9 +197,7 @@ class AnalyzeRecoveryDetail(BaseModel):
     quantity_kg: float
     recommended_pathway: str
     calculation_breakdown: Optional[Any] = None
-    value_disclaimer: str = (
-        "Reference value for decision support; not an open market guarantee."
-    )
+    value_disclaimer: str = "Reference value for decision support; not an open market guarantee."
 
 
 class AnalyzeResponse(BaseModel):
@@ -142,6 +206,7 @@ class AnalyzeResponse(BaseModel):
     connecting Module M1 (Collection), Module M2 (Vision Detection),
     and Module M3 (Recovery Assessment & Value Estimation).
     """
+
     model_config = ConfigDict(from_attributes=True)
 
     report_id: int
@@ -161,8 +226,10 @@ class AnalyzeResponse(BaseModel):
 # Module M4 Spatial & Trend Analytics Schemas
 # ---------------------------------------------------------------------------
 
+
 class AnalyticsSummaryResponse(BaseModel):
     """Aggregate KPI statistics for Admin Dashboard cards."""
+
     total_reports: int
     total_quantity_kg: float
     recyclable_share_pct: float
@@ -175,6 +242,7 @@ class AnalyticsSummaryResponse(BaseModel):
 
 class HotspotItem(BaseModel):
     """Geospatial hotspot cluster detected via DBSCAN."""
+
     id: Optional[int] = None
     cluster_identifier: str
     centroid_lat: float
@@ -189,6 +257,7 @@ class HotspotItem(BaseModel):
 
 class HotspotsResponse(BaseModel):
     """List of detected geospatial waste clusters."""
+
     total_clusters: int
     noise_points_count: int
     hotspots: List[HotspotItem]
@@ -196,6 +265,7 @@ class HotspotsResponse(BaseModel):
 
 class MaterialDistributionItem(BaseModel):
     """Waste composition item."""
+
     material: str
     report_count: int
     total_quantity_kg: float
@@ -204,6 +274,7 @@ class MaterialDistributionItem(BaseModel):
 
 class TrendPoint(BaseModel):
     """Time-series daily/weekly data point."""
+
     date: str
     quantity_kg: float
     report_count: int
@@ -212,6 +283,7 @@ class TrendPoint(BaseModel):
 
 class TrendsResponse(BaseModel):
     """Historical timeline and category composition trends."""
+
     timeframe_days: int
     timeline: List[TrendPoint]
     composition: List[MaterialDistributionItem]
@@ -221,8 +293,10 @@ class TrendsResponse(BaseModel):
 # Module M5 Predictive Forecasting Schemas
 # ---------------------------------------------------------------------------
 
+
 class ForecastPoint(BaseModel):
     """Future projected daily waste point with confidence bounds."""
+
     date: str
     predicted_kg: float
     lower_bound_kg: float
@@ -231,6 +305,7 @@ class ForecastPoint(BaseModel):
 
 class ForecastResponse(BaseModel):
     """Predictive waste forecasting series and evaluation metrics."""
+
     target_metric: str
     horizon_days: int
     model_type: str
@@ -246,18 +321,19 @@ class ForecastResponse(BaseModel):
 # Module M6 Decision Support & What-If Schemas
 # ---------------------------------------------------------------------------
 
+
 class WhatIfRequest(BaseModel):
     """What-if simulation parameters."""
+
     segregation_improvement_pct: float = Field(
         default=20.0, ge=0.0, le=100.0, description="Hypothetical segregation improvement %"
     )
-    timeframe_days: int = Field(
-        default=30, ge=7, le=180, description="Simulation horizon in days"
-    )
+    timeframe_days: int = Field(default=30, ge=7, le=180, description="Simulation horizon in days")
 
 
 class WhatIfScenarioMetrics(BaseModel):
     """Scenario outcome metrics."""
+
     segregated_volume_kg: float
     recoverable_value_min_inr: float
     recoverable_value_max_inr: float
@@ -267,6 +343,7 @@ class WhatIfScenarioMetrics(BaseModel):
 
 class WhatIfDelta(BaseModel):
     """Delta uplift between baseline and simulated scenario."""
+
     volume_gain_kg: float
     value_gain_min_inr: float
     value_gain_max_inr: float
@@ -276,6 +353,7 @@ class WhatIfDelta(BaseModel):
 
 class WhatIfResponse(BaseModel):
     """Comparative results of What-If scenario simulation."""
+
     segregation_improvement_pct: float
     timeframe_days: int
     baseline: WhatIfScenarioMetrics
@@ -286,6 +364,7 @@ class WhatIfResponse(BaseModel):
 
 class RecommendationResponse(BaseModel):
     """Decision support operational policy or recommendation."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -296,5 +375,3 @@ class RecommendationResponse(BaseModel):
     target_audience: str
     is_active: bool
     created_at: datetime
-
-

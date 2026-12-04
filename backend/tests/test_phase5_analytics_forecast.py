@@ -162,9 +162,7 @@ class TestDecisionService:
     """Tests for Module M6 What-If simulation and recommendations."""
 
     def test_simulate_whatif(self, db_session: Session, populate_sample_analytics_data):
-        res = decision_service.simulate_whatif(
-            db_session, segregation_improvement_pct=25.0, timeframe_days=30
-        )
+        res = decision_service.simulate_whatif(db_session, segregation_improvement_pct=25.0, timeframe_days=30)
         assert res["segregation_improvement_pct"] == 25.0
         assert res["baseline"]["segregated_volume_kg"] > 0
         assert res["simulated"]["segregated_volume_kg"] >= res["baseline"]["segregated_volume_kg"]

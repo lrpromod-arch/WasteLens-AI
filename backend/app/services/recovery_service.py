@@ -66,16 +66,10 @@ def evaluate_recovery(
     """
     # 1. Resolve material reference from database
     mat_code = _resolve_material_code(material_type)
-    ref_mat = (
-        db.query(MaterialReference)
-        .filter(MaterialReference.material_code == mat_code)
-        .first()
-    )
+    ref_mat = db.query(MaterialReference).filter(MaterialReference.material_code == mat_code).first()
 
     if not ref_mat:
-        logger.warning(
-            f"Material code '{mat_code}' not found in DB. Falling back to default values."
-        )
+        logger.warning(f"Material code '{mat_code}' not found in DB. Falling back to default values.")
         base_recyclability = Decimal("50.00")
         min_per_kg = Decimal("2.00")
         max_per_kg = Decimal("5.00")
@@ -88,11 +82,7 @@ def evaluate_recovery(
 
     # 2. Compute Circularity Score
     purity_pct = max(Decimal("0.00"), Decimal("100.00") - contamination_pct)
-    raw_score = (
-        (W_RECYCLABILITY * base_recyclability)
-        + (W_PURITY * purity_pct)
-        + (W_CONDITION * condition_score)
-    )
+    raw_score = (W_RECYCLABILITY * base_recyclability) + (W_PURITY * purity_pct) + (W_CONDITION * condition_score)
     # Clamp score between 5.0 and 99.0
     circularity_score = max(Decimal("5.00"), min(Decimal("99.00"), round(raw_score, 2)))
 

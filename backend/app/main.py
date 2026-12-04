@@ -1,5 +1,5 @@
 """
-WasteLense0.1 — FastAPI Application Entry Point
+WasteLens 0.1 — FastAPI Application Entry Point
 
 Intelligent Waste-to-Value Analytics and Circular Resource Recovery
 Decision Support System.
@@ -13,6 +13,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.exc import OperationalError
@@ -27,16 +28,17 @@ logger = logging.getLogger("wastelense")
 async def lifespan(app: FastAPI):
     """Application startup and shutdown lifecycle events."""
     # --- STARTUP ---
-    logger.info("WasteLense0.1 starting up...")
+    logger.info("WasteLens 0.1 starting up...")
 
     # Ensure uploads directory exists
     uploads_path = Path(settings.UPLOAD_DIR)
     uploads_path.mkdir(parents=True, exist_ok=True)
-    logger.info(f"Uploads directory ready: {uploads_path.resolve()}")
+    logger.info("Uploads directory ready")
 
     # Pre-warm YOLO detector once at startup (singleton pattern)
     try:
         from backend.app.services.vision_service import get_yolo_detector
+
         detector = get_yolo_detector()
         detector.load_model()
         logger.info(f"YOLO detector initialized: version={detector.model_version}")
@@ -46,22 +48,24 @@ async def lifespan(app: FastAPI):
     yield
 
     # --- SHUTDOWN ---
-    logger.info("WasteLense0.1 shutting down...")
+    logger.info("WasteLens 0.1 shutting down...")
 
 
 def create_application() -> FastAPI:
     """Factory function to create and configure the FastAPI application."""
     app = FastAPI(
-        title="WasteLense0.1 API",
+        title="WasteLens 0.1 API",
         description=(
             "Intelligent Waste-to-Value Analytics and Circular Resource Recovery "
             "Decision Support System. Connects waste classification, collection "
             "monitoring, and volume forecasting into a unified circular economy pipeline."
         ),
         version="0.1.0",
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json",
+        docs_url="/docs" if settings.ENABLE_API_DOCS and settings.ENVIRONMENT.lower() != "production" else None,
+        redoc_url="/redoc" if settings.ENABLE_API_DOCS and settings.ENVIRONMENT.lower() != "production" else None,
+        openapi_url="/openapi.json"
+        if settings.ENABLE_API_DOCS and settings.ENVIRONMENT.lower() != "production"
+        else None,
         lifespan=lifespan,
     )
 
@@ -70,9 +74,21 @@ def create_application() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
     )
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_host_list)
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)")
+        if settings.ENVIRONMENT.lower() == "production":
+            response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return response
 
     # Mount uploads as static files for image serving
     uploads_path = Path(settings.UPLOAD_DIR)
@@ -88,21 +104,16 @@ def create_application() -> FastAPI:
             "project": settings.PROJECT_NAME,
             "version": "0.1.0",
             "description": "Intelligent Waste-to-Value Analytics & Circular Resource Recovery DSS",
-            "docs": "/docs",
+            "docs": "/docs" if settings.ENABLE_API_DOCS and settings.ENVIRONMENT.lower() != "production" else None,
             "api_base": settings.API_V1_STR,
         }
 
     @app.exception_handler(OperationalError)
     async def db_operational_error_handler(request: Request, exc: OperationalError):
-        logger.error(f"Database connection error on {request.url.path}: {exc}")
+        logger.error("Database connection error on path=%s type=%s", request.url.path, type(exc).__name__)
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content={
-                "detail": (
-                    "MySQL database connection failed. Please update DB_PASSWORD in .env, "
-                    "ensure database 'wastelense0_1' exists, and run 'alembic -c backend/alembic.ini upgrade head'."
-                )
-            },
+            content={"detail": "Database service temporarily unavailable."},
         )
 
     @app.get("/health", tags=["Health"])

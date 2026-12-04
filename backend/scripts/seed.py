@@ -185,11 +185,7 @@ def seed_database():
     try:
         print("[1/4] Seeding Material Reference Table...")
         for item in MATERIAL_SEED_DATA:
-            existing = (
-                session.query(MaterialReference)
-                .filter_by(material_code=item["material_code"])
-                .first()
-            )
+            existing = session.query(MaterialReference).filter_by(material_code=item["material_code"]).first()
             if not existing:
                 ref = MaterialReference(**item)
                 session.add(ref)

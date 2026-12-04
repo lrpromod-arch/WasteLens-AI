@@ -39,22 +39,20 @@ def generate_forecast(
     using historical collection records and Scikit-Learn Ridge regression.
     """
     # 1. Fetch historical daily series
-    reports = (
-        db.query(WasteReport.recorded_at, WasteReport.quantity_kg)
-        .order_by(WasteReport.recorded_at.asc())
-        .all()
-    )
+    reports = db.query(WasteReport.recorded_at, WasteReport.quantity_kg).order_by(WasteReport.recorded_at.asc()).all()
 
     if not reports:
         return _fallback_forecast(horizon_days)
 
-    df = pd.DataFrame([
-        {
-            "timestamp": r.recorded_at,
-            "quantity_kg": float(r.quantity_kg),
-        }
-        for r in reports
-    ])
+    df = pd.DataFrame(
+        [
+            {
+                "timestamp": r.recorded_at,
+                "quantity_kg": float(r.quantity_kg),
+            }
+            for r in reports
+        ]
+    )
 
     df["date"] = df["timestamp"].dt.date
     daily = (
@@ -99,24 +97,27 @@ def generate_forecast(
     # Refit on full dataset for forward projections
     model.fit(X, y)
 
-    # Save model artifact to ml/models/
-    try:
-        MODEL_SAVE_PATH.parent.mkdir(parents=True, exist_ok=True)
-        joblib.dump(model, MODEL_SAVE_PATH)
-        logger.info(f"Saved forecasting model to {MODEL_SAVE_PATH}")
-    except Exception as e:
-        logger.warning(f"Could not persist forecast model to disk: {e}")
+    # Save model artifact to ml/models/ only when persisting
+    if persist:
+        try:
+            MODEL_SAVE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            joblib.dump(model, MODEL_SAVE_PATH)
+            logger.info(f"Saved forecasting model to {MODEL_SAVE_PATH}")
+        except Exception as e:
+            logger.warning(f"Could not persist forecast model to disk: {e}")
 
     # 3. Generate future predictions
     last_date = daily["date_dt"].max()
     last_t = daily["t"].max()
 
     future_dates = [last_date + timedelta(days=i) for i in range(1, horizon_days + 1)]
-    future_df = pd.DataFrame({
-        "t": [last_t + i for i in range(1, horizon_days + 1)],
-        "day_of_week": [d.dayofweek for d in future_dates],
-        "is_weekend": [1 if d.dayofweek in [5, 6] else 0 for d in future_dates],
-    })
+    future_df = pd.DataFrame(
+        {
+            "t": [last_t + i for i in range(1, horizon_days + 1)],
+            "day_of_week": [d.dayofweek for d in future_dates],
+            "is_weekend": [1 if d.dayofweek in [5, 6] else 0 for d in future_dates],
+        }
+    )
 
     future_dow = pd.get_dummies(future_df["day_of_week"], prefix="dow", dtype=float)
     X_future = pd.concat([future_df[["t", "is_weekend"]], future_dow], axis=1)
@@ -131,7 +132,7 @@ def generate_forecast(
     future_preds = np.clip(future_preds, a_min=1.0, a_max=None)
 
     # Calculate growth rate compared to recent historical window
-    recent_mean = float(np.mean(y[-min(len(y), horizon_days):]))
+    recent_mean = float(np.mean(y[-min(len(y), horizon_days) :]))
     future_mean = float(np.mean(future_preds))
     growth_pct = ((future_mean - recent_mean) / recent_mean) * 100.0 if recent_mean > 0 else 0.0
     sign = "+" if growth_pct >= 0 else ""

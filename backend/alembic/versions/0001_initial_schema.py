@@ -5,6 +5,7 @@ Revises:
 Create Date: 2026-11-09 20:55:00.000000
 
 """
+
 from typing import Sequence, Union
 from alembic import op
 import sqlalchemy as sa
@@ -46,7 +47,12 @@ def upgrade() -> None:
         sa.Column("latitude", sa.Numeric(precision=10, scale=7), nullable=False),
         sa.Column("longitude", sa.Numeric(precision=10, scale=7), nullable=False),
         sa.Column("recorded_at", sa.DateTime(), nullable=False),
-        sa.Column("status", sa.Enum("PENDING", "PROCESSED", "REJECTED", name="report_status_enum"), nullable=False, server_default="PENDING"),
+        sa.Column(
+            "status",
+            sa.Enum("PENDING", "PROCESSED", "REJECTED", name="report_status_enum"),
+            nullable=False,
+            server_default="PENDING",
+        ),
         sa.Column("notes", sa.Text(), nullable=True),
         sa.Column("created_at", sa.DateTime(), server_default=sa.func.now(), nullable=False),
         sa.Column("updated_at", sa.DateTime(), server_default=sa.func.now(), nullable=False),
@@ -67,7 +73,12 @@ def upgrade() -> None:
         sa.Column("material_type", sa.String(length=50), nullable=False),
         sa.Column("confidence", sa.Numeric(precision=5, scale=4), nullable=False),
         sa.Column("condition_grade", sa.String(length=20), nullable=False),
-        sa.Column("contamination_level", sa.Enum("LOW", "MEDIUM", "HIGH", name="contamination_level_enum"), nullable=False, server_default="LOW"),
+        sa.Column(
+            "contamination_level",
+            sa.Enum("LOW", "MEDIUM", "HIGH", name="contamination_level_enum"),
+            nullable=False,
+            server_default="LOW",
+        ),
         sa.Column("contamination_pct", sa.Numeric(precision=5, scale=2), nullable=False, server_default="0.00"),
         sa.Column("bounding_boxes", sa.JSON(), nullable=True),
         sa.Column("model_version", sa.String(length=50), nullable=False, server_default="yolov8n-waste-v1"),
@@ -85,7 +96,9 @@ def upgrade() -> None:
         "recovery_assessments",
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("report_id", sa.Integer(), nullable=False),
-        sa.Column("recoverability_level", sa.Enum("HIGH", "MEDIUM", "LOW", name="recoverability_level_enum"), nullable=False),
+        sa.Column(
+            "recoverability_level", sa.Enum("HIGH", "MEDIUM", "LOW", name="recoverability_level_enum"), nullable=False
+        ),
         sa.Column("reference_value_min", sa.Numeric(precision=10, scale=2), nullable=False),
         sa.Column("reference_value_max", sa.Numeric(precision=10, scale=2), nullable=False),
         sa.Column("circularity_score", sa.Numeric(precision=5, scale=2), nullable=False),
@@ -98,8 +111,12 @@ def upgrade() -> None:
         sa.UniqueConstraint("report_id"),
     )
     op.create_index("ix_recovery_assessments_id", "recovery_assessments", ["id"], unique=False)
-    op.create_index("ix_recovery_assessments_circularity_score", "recovery_assessments", ["circularity_score"], unique=False)
-    op.create_index("ix_recovery_assessments_recoverability_level", "recovery_assessments", ["recoverability_level"], unique=False)
+    op.create_index(
+        "ix_recovery_assessments_circularity_score", "recovery_assessments", ["circularity_score"], unique=False
+    )
+    op.create_index(
+        "ix_recovery_assessments_recoverability_level", "recovery_assessments", ["recoverability_level"], unique=False
+    )
 
     # 5. material_reference table
     op.create_table(
@@ -107,7 +124,12 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("material_code", sa.String(length=30), nullable=False),
         sa.Column("material_name", sa.String(length=60), nullable=False),
-        sa.Column("recyclability_level", sa.Enum("HIGH", "MEDIUM", "LOW", name="material_recyclability_enum"), nullable=False, server_default="HIGH"),
+        sa.Column(
+            "recyclability_level",
+            sa.Enum("HIGH", "MEDIUM", "LOW", name="material_recyclability_enum"),
+            nullable=False,
+            server_default="HIGH",
+        ),
         sa.Column("base_recyclability", sa.Numeric(precision=5, scale=2), nullable=False),
         sa.Column("default_value_min_per_kg", sa.Numeric(precision=8, scale=2), nullable=False),
         sa.Column("default_value_max_per_kg", sa.Numeric(precision=8, scale=2), nullable=False),
@@ -171,7 +193,12 @@ def upgrade() -> None:
         sa.Column("title", sa.String(length=100), nullable=False),
         sa.Column("category", sa.String(length=50), nullable=False),
         sa.Column("description", sa.Text(), nullable=False),
-        sa.Column("impact_level", sa.Enum("HIGH", "MEDIUM", "LOW", name="recommendation_impact_enum"), nullable=False, server_default="MEDIUM"),
+        sa.Column(
+            "impact_level",
+            sa.Enum("HIGH", "MEDIUM", "LOW", name="recommendation_impact_enum"),
+            nullable=False,
+            server_default="MEDIUM",
+        ),
         sa.Column("target_audience", sa.String(length=50), nullable=False, server_default="Facility Manager"),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("1")),
         sa.Column("created_at", sa.DateTime(), server_default=sa.func.now(), nullable=False),

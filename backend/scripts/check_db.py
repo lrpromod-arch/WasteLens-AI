@@ -85,7 +85,9 @@ def verify_database():
             sample_mat = session.query(MaterialReference).first()
             print("-" * 65)
             print(f"Sample Material Ref  : {sample_mat.material_name} ({sample_mat.material_code})")
-            print(f"Reference Range      : INR {sample_mat.default_value_min_per_kg} - {sample_mat.default_value_max_per_kg} / kg")
+            print(
+                f"Reference Range      : INR {sample_mat.default_value_min_per_kg} - {sample_mat.default_value_max_per_kg} / kg"
+            )
             print(f"Standard Pathway     : {sample_mat.standard_pathway}")
 
         # Show illustrative sample from waste_reports
@@ -97,9 +99,13 @@ def verify_database():
             print(f"Coordinates          : ({sample_rep.latitude}, {sample_rep.longitude})")
             print(f"Quantity             : {sample_rep.quantity_kg} kg | Recorded: {sample_rep.recorded_at}")
             if sample_rep.detection:
-                print(f"Detected Material    : {sample_rep.detection.material_type} ({sample_rep.detection.confidence * 100:.1f}%)")
+                print(
+                    f"Detected Material    : {sample_rep.detection.material_type} ({sample_rep.detection.confidence * 100:.1f}%)"
+                )
             if sample_rep.recovery_assessment:
-                print(f"Circularity Score    : {sample_rep.recovery_assessment.circularity_score}/100 [{sample_rep.recovery_assessment.recoverability_level}]")
+                print(
+                    f"Circularity Score    : {sample_rep.recovery_assessment.circularity_score}/100 [{sample_rep.recovery_assessment.recoverability_level}]"
+                )
 
         print("=" * 65)
         session.close()

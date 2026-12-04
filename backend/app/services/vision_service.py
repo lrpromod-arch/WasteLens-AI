@@ -10,8 +10,16 @@ from __future__ import annotations
 
 import logging
 import os
+import tempfile
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+# Ensure Ultralytics stores its runtime config in a writable temp directory
+os.environ.setdefault(
+    "YOLO_CONFIG_DIR",
+    str(Path(tempfile.gettempdir()) / "wastelense_ultralytics"),
+)
 
 logger = logging.getLogger("wastelense.services.vision")
 
@@ -88,6 +96,7 @@ class YOLODetector:
         if os.path.isfile(weights_candidate):
             try:
                 from ultralytics import YOLO
+
                 logger.info(f"Loading custom fine-tuned YOLO model from {weights_candidate}...")
                 self.model = YOLO(weights_candidate)
                 self.is_custom_model = True
@@ -101,6 +110,7 @@ class YOLODetector:
         # Fallback to pretrained YOLOv8n
         try:
             from ultralytics import YOLO
+
             logger.info("Loading pretrained YOLOv8n fallback model...")
             self.model = YOLO("yolov8n.pt")
             self.is_custom_model = False
@@ -109,8 +119,7 @@ class YOLODetector:
             logger.info("Pretrained YOLOv8n model ready.")
         except Exception as e:
             logger.warning(
-                f"Ultralytics YOLO not available or failed to load: {e}. "
-                "Operating in lightweight heuristic CV mode."
+                f"Ultralytics YOLO not available or failed to load: {e}. " "Operating in lightweight heuristic CV mode."
             )
             self.model = None
             self.model_version = "cv-heuristic-fallback"
@@ -161,12 +170,14 @@ class YOLODetector:
             else:
                 mapped_label = COCO_TO_WASTE_MAP.get(raw_label, "other")
 
-            parsed_boxes.append({
-                "box": xyxy,
-                "label": mapped_label,
-                "raw_label": raw_label,
-                "confidence": round(conf, 4),
-            })
+            parsed_boxes.append(
+                {
+                    "box": xyxy,
+                    "label": mapped_label,
+                    "raw_label": raw_label,
+                    "confidence": round(conf, 4),
+                }
+            )
 
             if mapped_label not in class_counts:
                 class_counts[mapped_label] = []
@@ -227,7 +238,13 @@ class YOLODetector:
         return {
             "material_type": guessed_class,
             "confidence": Decimal(str(round(conf, 4))),
-            "bounding_boxes": [{"box": [int(w * 0.1), int(h * 0.1), int(w * 0.9), int(h * 0.9)], "label": guessed_class, "confidence": conf}],
+            "bounding_boxes": [
+                {
+                    "box": [int(w * 0.1), int(h * 0.1), int(w * 0.9), int(h * 0.9)],
+                    "label": guessed_class,
+                    "confidence": conf,
+                }
+            ],
             "model_version": "cv-heuristic-fallback",
         }
 

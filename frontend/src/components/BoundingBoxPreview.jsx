@@ -19,20 +19,22 @@ export default function BoundingBoxPreview({ imageUrl, boundingBoxes = [], alt =
   if (!imageUrl || imgError) {
     return (
       <div className="flex h-64 w-full flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-slate-400">
-        <ImageOff className="mb-2 h-8 w-8" />
-        <span className="text-xs font-medium">Image preview unavailable</span>
+        <ImageOff className="mb-2 h-7 w-7" />
+        <span className="text-xs font-medium text-slate-500">Image preview unavailable</span>
       </div>
     );
   }
 
   return (
-    <div className="relative w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-900/5">
+    <div className="relative w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
       <img
         src={imageUrl}
         alt={alt}
         onLoad={handleLoad}
         onError={() => setImgError(true)}
-        className="block max-h-80 w-full object-contain bg-slate-950/90"
+        loading="lazy"
+        decoding="async"
+        className="block max-h-80 w-full object-contain"
       />
       {dims && Array.isArray(boundingBoxes) && boundingBoxes.length > 0 && (
         <svg
@@ -78,7 +80,7 @@ export default function BoundingBoxPreview({ imageUrl, boundingBoxes = [], alt =
                   y={labelY + fontSize}
                   fill="#ffffff"
                   fontSize={fontSize}
-                  fontWeight="700"
+                  fontWeight="600"
                   fontFamily="Inter, sans-serif"
                 >
                   {labelText}

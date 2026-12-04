@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import UploadFile
+import cv2
+import numpy as np
 from sqlalchemy.orm import Session, joinedload
 
 from backend.app.core.config import settings
@@ -40,10 +42,7 @@ async def save_upload_image(file: UploadFile) -> str:
     # Validate extension
     ext = file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
     if ext not in ALLOWED_EXTENSIONS:
-        raise ValueError(
-            f"Unsupported image format '.{ext}'. "
-            f"Allowed: {', '.join(ALLOWED_EXTENSIONS)}"
-        )
+        raise ValueError(f"Unsupported image format '.{ext}'. " f"Allowed: {', '.join(ALLOWED_EXTENSIONS)}")
 
     # Validate content type
     if file.content_type and not file.content_type.startswith("image/"):
@@ -53,9 +52,12 @@ async def save_upload_image(file: UploadFile) -> str:
     contents = await file.read()
     if len(contents) > MAX_IMAGE_BYTES:
         raise ValueError(
-            f"Image size {len(contents) / (1024 * 1024):.1f} MB exceeds "
-            f"the {settings.MAX_IMAGE_SIZE_MB} MB limit."
+            f"Image size {len(contents) / (1024 * 1024):.1f} MB exceeds " f"the {settings.MAX_IMAGE_SIZE_MB} MB limit."
         )
+
+    decoded = cv2.imdecode(np.frombuffer(contents, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
+    if decoded is None:
+        raise ValueError("Uploaded file is not a valid decodable image.")
 
     # Generate unique filename and save
     file_uid = str(uuid.uuid4())
@@ -69,6 +71,16 @@ async def save_upload_image(file: UploadFile) -> str:
 
     logger.info(f"Image saved: {file_path} ({len(contents)} bytes)")
     return str(file_path)
+
+
+def remove_saved_upload(image_path: Optional[str]) -> None:
+    """Remove only the newly saved upload after a failed workflow."""
+    if image_path and os.path.isfile(image_path):
+        try:
+            os.remove(image_path)
+            logger.info("Removed failed-workflow upload file")
+        except OSError:
+            logger.warning("Could not remove failed-workflow upload file")
 
 
 def create_report(
@@ -134,6 +146,7 @@ def list_reports(
     per_page: int = 20,
     status: Optional[str] = None,
     material_type: Optional[str] = None,
+    owner_id: Optional[int] = None,
 ) -> dict:
     """
     List waste reports with pagination and optional filters.
@@ -148,20 +161,15 @@ def list_reports(
     # Apply filters
     if status:
         query = query.filter(WasteReport.status == status)
+    if owner_id is not None:
+        query = query.filter(WasteReport.user_id == owner_id)
     if material_type:
-        query = query.join(WasteReport.detection).filter(
-            Detection.material_type.ilike(f"%{material_type}%")
-        )
+        query = query.join(WasteReport.detection).filter(Detection.material_type.ilike(f"%{material_type}%"))
 
     total = query.count()
 
     # Order by most recent first, with pagination
-    reports = (
-        query.order_by(WasteReport.recorded_at.desc())
-        .offset((page - 1) * per_page)
-        .limit(per_page)
-        .all()
-    )
+    reports = query.order_by(WasteReport.recorded_at.desc()).offset((page - 1) * per_page).limit(per_page).all()
 
     return {
         "total": total,

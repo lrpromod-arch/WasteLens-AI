@@ -13,6 +13,8 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
+from backend.app.core.security import require_admin
+from backend.app.models.models import User
 from backend.app.schemas.schemas import (
     AnalyticsSummaryResponse,
     HotspotsResponse,
@@ -35,6 +37,7 @@ router = APIRouter()
 )
 def get_summary(
     db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
 ):
     return analytics_service.get_summary(db)
 
@@ -67,6 +70,7 @@ def get_hotspots(
         description="Whether to persist detected clusters to MySQL hotspots table",
     ),
     db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
 ):
     return analytics_service.detect_hotspots(db, eps=eps, min_samples=min_samples, persist=persist)
 
@@ -88,5 +92,6 @@ def get_trends(
         description="Timeframe in days for historical trend aggregation",
     ),
     db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
 ):
     return analytics_service.get_trends(db, days=days)

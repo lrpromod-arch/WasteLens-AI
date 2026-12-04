@@ -34,6 +34,7 @@ class User(Base):
     full_name = Column(String(100), nullable=True)
     role = Column(String(20), default="citizen", nullable=False)
     is_active = Column(Boolean, default=True, nullable=False)
+    credential_version = Column(Integer, default=0, server_default="0", nullable=False)
 
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
@@ -48,6 +49,33 @@ class User(Base):
 
     def __repr__(self) -> str:
         return f"<User id={self.id} username='{self.username}' role='{self.role}'>"
+
+
+class TokenRevocation(Base):
+    __tablename__ = "token_revocations"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    jti = Column(String(64), unique=True, nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False, index=True)
+    revoked_at = Column(DateTime, server_default=func.now(), nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<TokenRevocation jti='{self.jti}' user_id={self.user_id}>"
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash = Column(String(64), unique=True, nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False, index=True)
+    used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, server_default=func.now(), nullable=False)
+
+    def __repr__(self) -> str:
+        return f"<PasswordResetToken id={self.id} user_id={self.user_id}>"
 
 
 class WasteReport(Base):
@@ -100,9 +128,7 @@ class WasteReport(Base):
     )
 
     # Composite index on latitude and longitude for geospatial queries
-    __table_args__ = (
-        Index("ix_waste_reports_lat_lng", "latitude", "longitude"),
-    )
+    __table_args__ = (Index("ix_waste_reports_lat_lng", "latitude", "longitude"),)
 
     def __repr__(self) -> str:
         return f"<WasteReport id={self.id} uid='{self.report_uid}' qty={self.quantity_kg}kg>"
@@ -224,9 +250,7 @@ class Hotspot(Base):
     created_at = Column(DateTime, server_default=func.now(), nullable=False)
     updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now(), nullable=False)
 
-    __table_args__ = (
-        Index("ix_hotspots_lat_lng", "centroid_lat", "centroid_lng"),
-    )
+    __table_args__ = (Index("ix_hotspots_lat_lng", "centroid_lat", "centroid_lng"),)
 
     def __repr__(self) -> str:
         return (

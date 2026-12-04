@@ -13,6 +13,8 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
+from backend.app.core.security import require_admin
+from backend.app.models.models import User
 from backend.app.schemas.schemas import RecommendationResponse
 from backend.app.services import decision_service
 
@@ -38,5 +40,6 @@ def list_recommendations(
         description="Only return active recommendation rules",
     ),
     db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
 ):
     return decision_service.list_recommendations(db, category=category, active_only=active_only)

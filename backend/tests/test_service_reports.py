@@ -62,9 +62,7 @@ class TestGetReport:
     """Tests for report_service.get_report_by_id."""
 
     def test_get_existing_report(self, db_session: Session):
-        created = report_service.create_report(
-            db_session, image_path="test/get_test.jpg"
-        )
+        created = report_service.create_report(db_session, image_path="test/get_test.jpg")
         fetched = report_service.get_report_by_id(db_session, created.id)
         assert fetched is not None
         assert fetched.id == created.id
@@ -86,18 +84,14 @@ class TestListReports:
 
     def test_list_multiple_reports(self, db_session: Session):
         for i in range(5):
-            report_service.create_report(
-                db_session, image_path=f"test/list_{i}.jpg"
-            )
+            report_service.create_report(db_session, image_path=f"test/list_{i}.jpg")
         result = report_service.list_reports(db_session)
         assert result["total"] == 5
         assert len(result["reports"]) == 5
 
     def test_pagination(self, db_session: Session):
         for i in range(15):
-            report_service.create_report(
-                db_session, image_path=f"test/page_{i}.jpg"
-            )
+            report_service.create_report(db_session, image_path=f"test/page_{i}.jpg")
         page1 = report_service.list_reports(db_session, page=1, per_page=10)
         assert len(page1["reports"]) == 10
         assert page1["total"] == 15
@@ -110,9 +104,7 @@ class TestDeleteReport:
     """Tests for report_service.delete_report."""
 
     def test_delete_existing_report(self, db_session: Session):
-        report = report_service.create_report(
-            db_session, image_path="test/delete_test.jpg"
-        )
+        report = report_service.create_report(db_session, image_path="test/delete_test.jpg")
         result = report_service.delete_report(db_session, report.id)
         assert result is True
         assert report_service.get_report_by_id(db_session, report.id) is None
@@ -130,7 +122,5 @@ class TestGetReportCount:
 
     def test_count_after_inserts(self, db_session: Session):
         for i in range(3):
-            report_service.create_report(
-                db_session, image_path=f"test/count_{i}.jpg"
-            )
+            report_service.create_report(db_session, image_path=f"test/count_{i}.jpg")
         assert report_service.get_report_count(db_session) == 3

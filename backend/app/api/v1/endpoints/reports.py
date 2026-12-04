@@ -17,6 +17,10 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
+from backend.app.core.config import settings
+from backend.app.core.security import get_current_user
+from backend.app.core.rate_limit import rate_limit
+from backend.app.models.models import User
 from backend.app.schemas.schemas import (
     MessageResponse,
     WasteReportListResponse,
@@ -50,6 +54,8 @@ async def create_report(
     user_id: Optional[int] = Form(default=None, description="Reporter user ID"),
     notes: Optional[str] = Form(default=None, description="Optional notes"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    _: None = Depends(rate_limit("report_create", settings.RATE_LIMIT_REPORT_CREATE)),
 ):
     # Save image to disk with validation
     try:
@@ -69,16 +75,21 @@ async def create_report(
             )
 
     # Create the database record
-    report = report_service.create_report(
-        db,
-        image_path=image_path,
-        quantity_kg=quantity_kg,
-        latitude=latitude,
-        longitude=longitude,
-        recorded_at=parsed_time,
-        user_id=user_id,
-        notes=notes,
-    )
+    try:
+        report = report_service.create_report(
+            db,
+            image_path=image_path,
+            quantity_kg=quantity_kg,
+            latitude=latitude,
+            longitude=longitude,
+            recorded_at=parsed_time,
+            user_id=current_user.id,
+            notes=notes,
+        )
+    except Exception as exc:
+        report_service.remove_saved_upload(image_path)
+        logger.error("Report persistence failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=500, detail="Report could not be saved.") from exc
 
     return report
 
@@ -102,6 +113,7 @@ def list_reports(
         description="Filter by detected material type (partial match)",
     ),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     result = report_service.list_reports(
         db,
@@ -109,6 +121,7 @@ def list_reports(
         per_page=per_page,
         status=status_filter,
         material_type=material_type,
+        owner_id=None if current_user.role.lower() == "admin" else current_user.id,
     )
     return result
 
@@ -122,9 +135,10 @@ def list_reports(
 def get_report(
     report_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     report = report_service.get_report_by_id(db, report_id)
-    if not report:
+    if not report or (current_user.role.lower() != "admin" and report.user_id != current_user.id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Waste report with id={report_id} not found.",
@@ -141,7 +155,14 @@ def get_report(
 def delete_report(
     report_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
+    report = report_service.get_report_by_id(db, report_id)
+    if not report or (current_user.role.lower() != "admin" and report.user_id != current_user.id):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Waste report with id={report_id} not found.",
+        )
     deleted = report_service.delete_report(db, report_id)
     if not deleted:
         raise HTTPException(

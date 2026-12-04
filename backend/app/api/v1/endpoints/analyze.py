@@ -18,8 +18,12 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, s
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
+from backend.app.core.config import settings
+from backend.app.core.security import get_current_user
+from backend.app.core.rate_limit import rate_limit
 from backend.app.models.enums import ReportStatus
 from backend.app.models.models import Detection, RecoveryAssessment, WasteReport
+from backend.app.models.models import User
 from backend.app.schemas.schemas import (
     AnalyzeRecoveryDetail,
     AnalyzeResponse,
@@ -53,6 +57,8 @@ async def analyze_waste(
     user_id: Optional[int] = Form(default=None, description="Reporter user ID"),
     notes: Optional[str] = Form(default=None, description="Optional notes"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    _: None = Depends(rate_limit("analyze", settings.RATE_LIMIT_ANALYZE)),
 ):
     # 1. Validate and save image
     try:
@@ -72,35 +78,50 @@ async def analyze_waste(
             )
 
     # 2. Module M2: Run YOLO Deep Learning Inference
-    detector = vision_service.get_yolo_detector()
-    detection_result = detector.detect(image_path)
+    try:
+        detector = vision_service.get_yolo_detector()
+        detection_result = detector.detect(image_path)
+    except Exception as exc:
+        report_service.remove_saved_upload(image_path)
+        logger.error("Vision analysis failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=500, detail="Image analysis failed.") from exc
     material_type = detection_result["material_type"]
     confidence = detection_result["confidence"]
     bounding_boxes = detection_result.get("bounding_boxes", [])
     model_version = detection_result.get("model_version", "yolov8-waste-v1")
 
     # 3. OpenCV Condition & Contamination Heuristics
-    cv_result = cv_heuristics.analyze_condition_and_contamination(image_path)
+    try:
+        cv_result = cv_heuristics.analyze_condition_and_contamination(image_path)
+    except Exception as exc:
+        report_service.remove_saved_upload(image_path)
+        logger.error("Image quality analysis failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=500, detail="Image quality analysis failed.") from exc
     condition_grade = cv_result["condition_grade"]
     condition_score = cv_result["condition_score"]
     contamination_pct = cv_result["contamination_pct"]
     contamination_level = cv_result["contamination_level"]
 
     # 4. Module M3: Circularity Score & Reference Value Evaluation
-    recovery_result = recovery_service.evaluate_recovery(
-        db,
-        material_type=material_type,
-        condition_grade=condition_grade,
-        condition_score=condition_score,
-        contamination_pct=contamination_pct,
-        quantity_kg=quantity_kg,
-    )
+    try:
+        recovery_result = recovery_service.evaluate_recovery(
+            db,
+            material_type=material_type,
+            condition_grade=condition_grade,
+            condition_score=condition_score,
+            contamination_pct=contamination_pct,
+            quantity_kg=quantity_kg,
+        )
+    except Exception as exc:
+        report_service.remove_saved_upload(image_path)
+        logger.error("Recovery assessment failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=500, detail="Recovery assessment failed.") from exc
 
     # 5. Persist Report, Detection, and Recovery Assessment in a Single Transaction
     try:
         # Create WasteReport
         report = WasteReport(
-            user_id=user_id,
+            user_id=current_user.id,
             image_path=image_path,
             quantity_kg=Decimal(str(round(quantity_kg, 2))),
             latitude=Decimal(str(round(latitude, 7))),
@@ -148,7 +169,8 @@ async def analyze_waste(
 
     except Exception as e:
         db.rollback()
-        logger.error(f"Database error saving analysis for report: {e}")
+        report_service.remove_saved_upload(image_path)
+        logger.error("Database error saving analysis for report: %s", type(e).__name__)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to save analysis results to database.",

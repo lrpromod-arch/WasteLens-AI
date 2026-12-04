@@ -11,7 +11,8 @@ export default function PlotlyChart({ data, layout = {}, config = {}, className 
     autosize: true,
     font: {
       family: 'Inter, system-ui, -apple-system, sans-serif',
-      color: '#334155',
+      color: '#475569',
+      size: 11,
     },
     paper_bgcolor: 'rgba(0,0,0,0)',
     plot_bgcolor: 'rgba(0,0,0,0)',
@@ -25,7 +26,7 @@ export default function PlotlyChart({ data, layout = {}, config = {}, className 
   };
 
   return (
-    <div className={className}>
+    <div className={`min-w-0 ${className}`}>
       <Plot
         data={data}
         layout={mergedLayout}

@@ -25,7 +25,7 @@ class TestRootAndHealth:
         resp = client.get("/")
         assert resp.status_code == 200
         data = resp.json()
-        assert data["project"] == "WasteLense0.1"
+        assert data["project"] == "WasteLens 0.1"
         assert "api_base" in data
 
     def test_health(self, client: TestClient):
@@ -37,9 +37,7 @@ class TestRootAndHealth:
 class TestReportsEndpoints:
     """Integration tests for /api/reports CRUD."""
 
-    def test_create_report_with_image(
-        self, client: TestClient, sample_image, cleanup_test_uploads
-    ):
+    def test_create_report_with_image(self, client: TestClient, sample_image, cleanup_test_uploads):
         filename, buf, content_type = sample_image
         resp = client.post(
             "/api/reports",
@@ -78,9 +76,7 @@ class TestReportsEndpoints:
         assert data["reports"] == []
         assert data["page"] == 1
 
-    def test_list_reports_with_data(
-        self, client: TestClient, sample_image, cleanup_test_uploads
-    ):
+    def test_list_reports_with_data(self, client: TestClient, sample_image, cleanup_test_uploads):
         # Create two reports
         for _ in range(2):
             filename, buf, ct = sample_image
@@ -97,9 +93,7 @@ class TestReportsEndpoints:
         assert data["total"] == 2
         assert len(data["reports"]) == 2
 
-    def test_get_report_by_id(
-        self, client: TestClient, sample_image, cleanup_test_uploads
-    ):
+    def test_get_report_by_id(self, client: TestClient, sample_image, cleanup_test_uploads):
         filename, buf, ct = sample_image
         create_resp = client.post(
             "/api/reports",
@@ -116,9 +110,7 @@ class TestReportsEndpoints:
         resp = client.get("/api/reports/99999")
         assert resp.status_code == 404
 
-    def test_delete_report(
-        self, client: TestClient, sample_image, cleanup_test_uploads
-    ):
+    def test_delete_report(self, client: TestClient, sample_image, cleanup_test_uploads):
         filename, buf, ct = sample_image
         create_resp = client.post(
             "/api/reports",
@@ -139,9 +131,7 @@ class TestReportsEndpoints:
         resp = client.delete("/api/reports/99999")
         assert resp.status_code == 404
 
-    def test_pagination_params(
-        self, client: TestClient, sample_image, cleanup_test_uploads
-    ):
+    def test_pagination_params(self, client: TestClient, sample_image, cleanup_test_uploads):
         # Create 3 reports
         for _ in range(3):
             filename, buf, ct = sample_image
@@ -168,9 +158,7 @@ class TestMaterialsEndpoints:
         assert resp.status_code == 200
         assert resp.json() == []
 
-    def test_list_materials_with_seed(
-        self, client: TestClient, seed_materials
-    ):
+    def test_list_materials_with_seed(self, client: TestClient, seed_materials):
         resp = client.get("/api/materials")
         assert resp.status_code == 200
         data = resp.json()
@@ -180,18 +168,14 @@ class TestMaterialsEndpoints:
         assert "CARDBOARD" in codes
         assert "GLASS" in codes
 
-    def test_get_material_by_code(
-        self, client: TestClient, seed_materials
-    ):
+    def test_get_material_by_code(self, client: TestClient, seed_materials):
         resp = client.get("/api/materials/PET_PLASTIC")
         assert resp.status_code == 200
         data = resp.json()
         assert data["material_code"] == "PET_PLASTIC"
         assert float(data["base_recyclability"]) == pytest.approx(90.0, abs=0.1)
 
-    def test_get_material_case_insensitive(
-        self, client: TestClient, seed_materials
-    ):
+    def test_get_material_case_insensitive(self, client: TestClient, seed_materials):
         resp = client.get("/api/materials/pet_plastic")
         assert resp.status_code == 200
 

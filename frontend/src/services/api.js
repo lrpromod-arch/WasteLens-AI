@@ -7,6 +7,51 @@ const apiClient = axios.create({
   timeout: 60000,
 });
 
+let unauthorizedHandler = null;
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
+
+apiClient.interceptors.request.use((config) => {
+  const token = localStorage.getItem('wastelens_access_token');
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401 && unauthorizedHandler) unauthorizedHandler();
+    return Promise.reject(error);
+  }
+);
+
+export async function loginUser(payload) {
+  const response = await apiClient.post('/auth/login', payload);
+  return response.data;
+}
+
+export async function getCurrentUser() {
+  const response = await apiClient.get('/auth/me');
+  return response.data;
+}
+
+export async function logoutUser() {
+  const response = await apiClient.post('/auth/logout');
+  return response.data;
+}
+
+export async function requestPasswordReset(email) {
+  const response = await apiClient.post('/auth/password-reset/request', { email });
+  return response.data;
+}
+
+export async function confirmPasswordReset(token, password) {
+  const response = await apiClient.post('/auth/password-reset/confirm', { token, password });
+  return response.data;
+}
+
 /**
  * Resolve backend-hosted image URLs safely whether served via Vite proxy or direct API URL.
  */

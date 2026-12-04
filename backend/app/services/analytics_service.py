@@ -46,14 +46,11 @@ def get_summary(db: Session) -> Dict[str, Any]:
     total_qty = db.query(func.sum(WasteReport.quantity_kg)).scalar() or Decimal("0.00")
 
     # Average circularity and value sums
-    assessment_stats = (
-        db.query(
-            func.avg(RecoveryAssessment.circularity_score).label("avg_score"),
-            func.sum(RecoveryAssessment.reference_value_min).label("sum_min_val"),
-            func.sum(RecoveryAssessment.reference_value_max).label("sum_max_val"),
-        )
-        .first()
-    )
+    assessment_stats = db.query(
+        func.avg(RecoveryAssessment.circularity_score).label("avg_score"),
+        func.sum(RecoveryAssessment.reference_value_min).label("sum_min_val"),
+        func.sum(RecoveryAssessment.reference_value_max).label("sum_max_val"),
+    ).first()
 
     avg_circularity = float(assessment_stats.avg_score or 0.0)
     sum_val_min = float(assessment_stats.sum_min_val or 0.0)
@@ -62,11 +59,7 @@ def get_summary(db: Session) -> Dict[str, Any]:
     # Recyclable share (% HIGH or MEDIUM recoverability)
     recyclable_count = (
         db.query(RecoveryAssessment)
-        .filter(
-            RecoveryAssessment.recoverability_level.in_(
-                [RecoverabilityLevel.HIGH, RecoverabilityLevel.MEDIUM]
-            )
-        )
+        .filter(RecoveryAssessment.recoverability_level.in_([RecoverabilityLevel.HIGH, RecoverabilityLevel.MEDIUM]))
         .count()
     )
     recyclable_share = (recyclable_count / total_reports) * 100.0
@@ -152,17 +145,11 @@ def detect_hotspots(
 
         # Quantity and Materials
         total_kg = sum(float(r.quantity_kg) for r in cluster_reports)
-        materials = [
-            r.detection.material_type for r in cluster_reports if r.detection
-        ]
-        top_mat = (
-            Counter(materials).most_common(1)[0][0] if materials else "Mixed waste"
-        )
+        materials = [r.detection.material_type for r in cluster_reports if r.detection]
+        top_mat = Counter(materials).most_common(1)[0][0] if materials else "Mixed waste"
 
         # Approximate radius in meters (1 deg lat ~= 111,000 meters)
-        distances_deg = np.linalg.norm(
-            cluster_coords - np.array([centroid_lat, centroid_lng]), axis=1
-        )
+        distances_deg = np.linalg.norm(cluster_coords - np.array([centroid_lat, centroid_lng]), axis=1)
         max_dist_deg = float(np.max(distances_deg)) if len(distances_deg) > 0 else 0.0
         radius_m = round(max_dist_deg * 111000.0, 1)
 
@@ -252,12 +239,14 @@ def get_trends(db: Session, *, days: int = 30) -> Dict[str, Any]:
     for r in reports:
         mat = r.detection.material_type if r.detection else "Other"
         circ = float(r.recovery_assessment.circularity_score) if r.recovery_assessment else 50.0
-        data.append({
-            "date": r.recorded_at.strftime("%Y-%m-%d"),
-            "quantity_kg": float(r.quantity_kg),
-            "material": mat,
-            "circularity": circ,
-        })
+        data.append(
+            {
+                "date": r.recorded_at.strftime("%Y-%m-%d"),
+                "quantity_kg": float(r.quantity_kg),
+                "material": mat,
+                "circularity": circ,
+            }
+        )
 
     df = pd.DataFrame(data)
 

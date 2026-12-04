@@ -61,18 +61,30 @@ def simulate_whatif(
 
     # Categorize items currently recovered vs lost to disposal
     recovered_reports = [
-        r for r in reports
-        if r.recovery_assessment and r.recovery_assessment.recoverability_level in [
-            RecoverabilityLevel.HIGH, RecoverabilityLevel.MEDIUM
-        ]
+        r
+        for r in reports
+        if r.recovery_assessment
+        and r.recovery_assessment.recoverability_level in [RecoverabilityLevel.HIGH, RecoverabilityLevel.MEDIUM]
     ]
 
-    base_segregated_kg = sum(float(r.quantity_kg) for r in recovered_reports) if recovered_reports else (total_volume_kg * 0.65)
-    base_val_min = sum(float(r.recovery_assessment.reference_value_min) for r in reports if r.recovery_assessment) if reports else 12500.0
-    base_val_max = sum(float(r.recovery_assessment.reference_value_max) for r in reports if r.recovery_assessment) if reports else 24000.0
+    base_segregated_kg = (
+        sum(float(r.quantity_kg) for r in recovered_reports) if recovered_reports else (total_volume_kg * 0.65)
+    )
+    base_val_min = (
+        sum(float(r.recovery_assessment.reference_value_min) for r in reports if r.recovery_assessment)
+        if reports
+        else 12500.0
+    )
+    base_val_max = (
+        sum(float(r.recovery_assessment.reference_value_max) for r in reports if r.recovery_assessment)
+        if reports
+        else 24000.0
+    )
     base_avg_circ = (
-        sum(float(r.recovery_assessment.circularity_score) for r in reports if r.recovery_assessment) / total_reports_count
-        if total_reports_count > 0 and reports else 72.0
+        sum(float(r.recovery_assessment.circularity_score) for r in reports if r.recovery_assessment)
+        / total_reports_count
+        if total_reports_count > 0 and reports
+        else 72.0
     )
 
     base_diversion_pct = (base_segregated_kg / total_volume_kg * 100.0) if total_volume_kg > 0 else 65.0
@@ -84,7 +96,12 @@ def simulate_whatif(
     additional_diverted_kg = unsegregated_kg * improvement_ratio
 
     sim_segregated_kg = base_segregated_kg + additional_diverted_kg
-    sim_diversion_pct = min(98.5, (sim_segregated_kg / total_volume_kg * 100.0)) if total_volume_kg > 0 else 85.0
+    if total_volume_kg > 0:
+        raw_sim_diversion_pct = (sim_segregated_kg / total_volume_kg) * 100.0
+        diversion_cap = max(base_diversion_pct, 98.5)
+        sim_diversion_pct = min(diversion_cap, raw_sim_diversion_pct)
+    else:
+        sim_diversion_pct = 85.0
 
     # Average value per kg across recovered streams in baseline
     avg_rate_min = (base_val_min / base_segregated_kg) if base_segregated_kg > 0 else 15.0
@@ -98,7 +115,7 @@ def simulate_whatif(
     sim_val_max = base_val_max + value_gain_max
 
     # Circularity uplift
-    circ_gain = min(22.0, (sim_diversion_pct - base_diversion_pct) * 0.45)
+    circ_gain = max(0.0, min(22.0, (sim_diversion_pct - base_diversion_pct) * 0.45))
     sim_avg_circ = min(96.0, base_avg_circ + circ_gain)
 
     policy_summary = (

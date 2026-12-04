@@ -2,26 +2,31 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import {
+  AlertCircle,
   Camera,
-  Upload,
+  CheckCircle2,
+  ClipboardList,
+  Compass,
+  Eye,
+  FileImage,
+  FileText,
+  Info,
+  Loader2,
   MapPin,
   Navigation,
+  RefreshCw,
   Scale,
   Sparkles,
-  Trash2,
-  Eye,
-  AlertCircle,
-  Loader2,
-  CheckCircle2,
-  FileText,
-  Video,
   SwitchCamera,
+  Upload,
+  Video,
   X,
 } from 'lucide-react';
-import { analyzeWasteImage, deleteReport, listReports } from '../services/api';
+import { analyzeWasteImage, listReports } from '../services/api';
 import {
   BENGALURU_PRESETS,
   PRESIDENCY_COORDS,
+  canonicalizeMaterialLabel,
   ensureLeafletIcons,
   formatDateTime,
   formatINR,
@@ -75,6 +80,7 @@ export default function CitizenCaptureView({ onAnalysisComplete }) {
   const [errorMsg, setErrorMsg] = useState('');
 
   const [recentReports, setRecentReports] = useState([]);
+  const [totalReportsCount, setTotalReportsCount] = useState(0);
   const [reportsLoading, setReportsLoading] = useState(true);
   const [reportsError, setReportsError] = useState('');
 
@@ -97,7 +103,7 @@ export default function CitizenCaptureView({ onAnalysisComplete }) {
 
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         setErrorMsg(
-          'Live webcam API is unavailable in this browser context. Use "Device Camera / File" or Upload Image.'
+          'Live webcam API is unavailable in this browser context. Use "Device Camera App" or upload an image file.'
         );
         return;
       }
@@ -111,13 +117,11 @@ export default function CitizenCaptureView({ onAnalysisComplete }) {
             audio: false,
           });
         } catch {
-          // Fallback to any available video device
           stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
         }
 
         streamRef.current = stream;
         setCameraActive(true);
-        // Attach stream after video element renders
         setTimeout(() => {
           if (videoRef.current && streamRef.current) {
             videoRef.current.srcObject = streamRef.current;
@@ -142,6 +146,7 @@ export default function CitizenCaptureView({ onAnalysisComplete }) {
     try {
       const data = await listReports({ page: 1, perPage: 6 });
       setRecentReports(data.reports || []);
+      setTotalReportsCount(data.total ?? (data.reports?.length || 0));
     } catch (err) {
       const detail = err?.response?.data?.detail || 'Could not load recent reports from database.';
       setReportsError(detail);
@@ -181,6 +186,14 @@ export default function CitizenCaptureView({ onAnalysisComplete }) {
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setSelectedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const handleClearSelectedFile = (e) => {
+    e.stopPropagation();
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setSelectedFile(null);
+    setPreviewUrl(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleSnapPhoto = () => {
@@ -250,7 +263,7 @@ export default function CitizenCaptureView({ onAnalysisComplete }) {
         setLocating(false);
       },
       () => {
-        setErrorMsg('Unable to fetch browser GPS. You can click the map or pick a Bengaluru hub.');
+        setErrorMsg('Unable to fetch browser GPS. You can click the map or pick a Bengaluru preset.');
         setLocating(false);
       },
       { timeout: 8000 }
@@ -297,92 +310,74 @@ export default function CitizenCaptureView({ onAnalysisComplete }) {
     }
   };
 
-  const handleDeleteReport = async (id) => {
-    try {
-      await deleteReport(id);
-      setRecentReports((prev) => prev.filter((r) => r.id !== id));
-    } catch {
-      setReportsError('Failed to delete report.');
-    }
-  };
+  const activePreset = BENGALURU_PRESETS.find(
+    (p) => Math.abs(latitude - p.lat) < 0.0002 && Math.abs(longitude - p.lng) < 0.0002
+  );
 
   return (
-    <div className="space-y-8">
-      {/* Page Hero */}
-      <div className="rounded-2xl bg-gradient-to-r from-emerald-700 via-teal-700 to-emerald-800 p-6 text-white shadow-md sm:p-8">
-        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-          <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold tracking-wide text-emerald-50 backdrop-blur">
-              <Camera className="h-3.5 w-3.5" />
-              View A • Module M1 Data Collection
-            </span>
-            <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
-              Capture Waste &amp; Unlock Circular Value
-            </h1>
-            <p className="mt-2 text-sm text-emerald-100 sm:text-base">
-              Upload or directly capture a geo-tagged photo of collected waste. WasteLense0.1 runs
-              YOLOv8 material detection, OpenCV contamination heuristics, and computes circularity
-              &amp; indicative INR recovery benchmarks in seconds.
-            </p>
-          </div>
-          <div className="grid grid-cols-3 gap-2.5 text-center sm:gap-3">
-            <div className="rounded-xl bg-white/10 px-3 py-2.5 backdrop-blur">
-              <p className="text-xs font-medium text-emerald-100">Step 1</p>
-              <p className="mt-0.5 text-sm font-bold">Upload / Capture</p>
-            </div>
-            <div className="rounded-xl bg-white/10 px-3 py-2.5 backdrop-blur">
-              <p className="text-xs font-medium text-emerald-100">Step 2</p>
-              <p className="mt-0.5 text-sm font-bold">Pin Location</p>
-            </div>
-            <div className="rounded-xl bg-white/10 px-3 py-2.5 backdrop-blur">
-              <p className="text-xs font-medium text-emerald-100">Step 3</p>
-              <p className="mt-0.5 text-sm font-bold">AI Appraisal</p>
-            </div>
-          </div>
+    <div className="space-y-6">
+      {/* Compact SaaS Page Header */}
+      <div className="flex flex-col justify-between gap-3 border-b border-slate-200/80 pb-5 sm:flex-row sm:items-end">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+            Collection &amp; Ingestion
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+            Capture &amp; Log Waste Batch
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Upload or capture geo-tagged waste imagery for automated material classification and circular value appraisal.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-slate-700 shadow-2xs">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            YOLOv8 + OpenCV Pipeline Ready
+          </span>
         </div>
       </div>
 
-      {/* Main Submission Form */}
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left Column: Image Upload / Direct Camera Capture + Weight + Notes */}
-        <div className="space-y-6 lg:col-span-6">
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Main Two-Column Layout */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+        {/* Left Column: Complete Reporting & Map Submission Form */}
+        <form onSubmit={handleSubmit} className="space-y-6 lg:col-span-7">
+          <div className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-sm sm:p-6">
+            {/* 1. Image Upload & Camera Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                   <Camera className="h-4 w-4 text-emerald-600" />
-                  1. Waste Imagery (Upload or Capture)
+                  Waste Image
                 </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Upload JPG/PNG/WebP (max 10 MB) or capture directly using your camera.
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Drag and drop an image or switch to live camera capture.
                 </p>
               </div>
 
-              {/* Mode Toggle */}
-              <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => handleSwitchMode('upload')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-all ${
                     captureMode === 'upload'
-                      ? 'bg-white text-emerald-700 shadow-sm'
+                      ? 'bg-white text-slate-900 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <Upload className="h-3.5 w-3.5" />
-                  Upload Image
+                  <Upload className="h-3.5 w-3.5 text-emerald-600" />
+                  Upload File
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSwitchMode('camera')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition-all ${
                     captureMode === 'camera'
-                      ? 'bg-white text-emerald-700 shadow-sm'
+                      ? 'bg-white text-slate-900 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <Video className="h-3.5 w-3.5" />
-                  Capture Image
+                  <Video className="h-3.5 w-3.5 text-emerald-600" />
+                  Live Camera
                 </button>
               </div>
             </div>
@@ -399,7 +394,7 @@ export default function CitizenCaptureView({ onAnalysisComplete }) {
             <canvas ref={canvasRef} className="hidden" />
 
             {captureMode === 'camera' ? (
-              <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-slate-950 p-3 text-center">
+              <div className="mt-4 overflow-hidden rounded-xl border border-slate-200 bg-slate-950 p-3">
                 <div className="relative overflow-hidden rounded-lg bg-black">
                   <video
                     ref={videoRef}
@@ -410,7 +405,7 @@ export default function CitizenCaptureView({ onAnalysisComplete }) {
                   />
                   {cameraLoading && (
                     <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-950/80 text-white">
-                      <Loader2 className="h-7 w-7 animate-spin text-emerald-400" />
+                      <Loader2 className="h-6 w-6 animate-spin text-emerald-400" />
                       <span className="mt-2 text-xs font-medium">Starting camera...</span>
                     </div>
                   )}
@@ -421,15 +416,15 @@ export default function CitizenCaptureView({ onAnalysisComplete }) {
                     type="button"
                     disabled={!cameraActive}
                     onClick={handleSnapPhoto}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
                   >
-                    <Camera className="h-4 w-4" />
+                    <Camera className="h-3.5 w-3.5" />
                     Snap Photo
                   </button>
                   <button
                     type="button"
                     onClick={handleToggleFacingMode}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-700"
                   >
                     <SwitchCamera className="h-3.5 w-3.5" />
                     Flip Camera
@@ -437,14 +432,14 @@ export default function CitizenCaptureView({ onAnalysisComplete }) {
                   <button
                     type="button"
                     onClick={() => mobileCameraInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 transition-colors hover:bg-slate-700"
                   >
                     Device Camera App
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSwitchMode('upload')}
-                    className="inline-flex items-center gap-1 rounded-xl bg-rose-950/80 px-3 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-900"
+                    className="inline-flex items-center gap-1 rounded-lg bg-rose-950/90 px-3 py-2 text-xs font-semibold text-rose-200 transition-colors hover:bg-rose-900"
                   >
                     <X className="h-3.5 w-3.5" />
                     Cancel
@@ -452,7 +447,6 @@ export default function CitizenCaptureView({ onAnalysisComplete }) {
                 </div>
               </div>
             ) : (
-              /* Dropzone */
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -461,12 +455,12 @@ export default function CitizenCaptureView({ onAnalysisComplete }) {
                 onDragLeave={() => setIsDragging(false)}
                 onDrop={handleDrop}
                 onClick={() => fileInputRef.current?.click()}
-                className={`mt-4 cursor-pointer rounded-xl border-2 border-dashed p-5 text-center transition-all ${
+                className={`mt-4 cursor-pointer rounded-xl border-2 border-dashed p-5 transition-colors ${
                   isDragging
-                    ? 'border-emerald-500 bg-emerald-50'
+                    ? 'border-emerald-500 bg-emerald-50/70'
                     : previewUrl
-                    ? 'border-emerald-300 bg-slate-50'
-                    : 'border-slate-300 bg-slate-50/70 hover:border-emerald-400 hover:bg-emerald-50/40'
+                    ? 'border-emerald-300 bg-slate-50/70'
+                    : 'border-slate-300 bg-slate-50/60 hover:border-emerald-400 hover:bg-emerald-50/30'
                 }`}
               >
                 <input
@@ -479,45 +473,62 @@ export default function CitizenCaptureView({ onAnalysisComplete }) {
 
                 {previewUrl ? (
                   <div className="space-y-3">
-                    <img
-                      src={previewUrl}
-                      alt="Selected waste preview"
-                      className="mx-auto max-h-64 rounded-lg object-contain shadow-sm"
-                    />
-                    <div className="flex items-center justify-center gap-2 text-xs font-medium text-emerald-700">
-                      <CheckCircle2 className="h-4 w-4" />
-                      <span>
-                        {selectedFile?.name} ({(selectedFile?.size / 1024).toFixed(1)} KB)
-                      </span>
+                    <div className="relative mx-auto flex max-h-64 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white p-2">
+                      <img
+                        src={previewUrl}
+                        alt="Selected waste preview"
+                        className="max-h-56 w-auto rounded object-contain"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleClearSelectedFile}
+                        title="Remove image"
+                        className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white/95 text-slate-500 shadow-sm transition-colors hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
                     </div>
-                    <p className="text-xs text-slate-500">
-                      Click to replace file, or switch to &ldquo;Capture Image&rdquo; above
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700">
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        <span className="truncate max-w-[260px] sm:max-w-sm">
+                          {selectedFile?.name}
+                        </span>
+                        <span className="text-slate-500 tabular-nums">
+                          ({(selectedFile?.size / 1024).toFixed(1)} KB)
+                        </span>
+                      </span>
+                      <span className="text-slate-500">Click anywhere to replace</span>
+                    </div>
                   </div>
                 ) : (
-                  <div className="py-6">
-                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                      <Upload className="h-6 w-6" />
+                  <div className="py-7 text-center">
+                    <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-600">
+                      <Upload className="h-5 w-5" />
                     </div>
-                    <p className="mt-3 text-sm font-semibold text-slate-700">
-                      Click to upload or drag &amp; drop waste photo
+                    <p className="mt-3 text-sm font-semibold text-slate-800">
+                      Click to browse or drag &amp; drop a waste photo
                     </p>
                     <p className="mt-1 text-xs text-slate-500">
-                      Or use &ldquo;Capture Image&rdquo; above to snap directly from your camera
+                      Supports JPG, PNG, and WebP up to 10 MB
                     </p>
                   </div>
                 )}
               </div>
             )}
 
-            {/* Weight & Notes */}
+            {/* 2. Quantity & Description Fields */}
             <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="quantity-kg-input"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-slate-700"
+                >
                   <Scale className="h-3.5 w-3.5 text-emerald-600" />
                   Estimated Weight (kg)
                 </label>
                 <input
+                  id="quantity-kg-input"
                   type="number"
                   step="0.1"
                   min="0.1"
@@ -525,27 +536,141 @@ export default function CitizenCaptureView({ onAnalysisComplete }) {
                   required
                   value={quantityKg}
                   onChange={(e) => setQuantityKg(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 tabular-nums transition-colors focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                 />
               </div>
               <div>
-                <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="notes-input"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-slate-700"
+                >
                   <FileText className="h-3.5 w-3.5 text-emerald-600" />
-                  Batch / Site Notes (Optional)
+                  Description / Site Notes (Optional)
                 </label>
                 <input
+                  id="notes-input"
                   type="text"
                   maxLength={200}
-                  placeholder="e.g., Block B dry bin"
+                  placeholder="e.g., Block B dry collection bin"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                 />
               </div>
             </div>
 
+            {/* 3. Location Selection & Interactive Map */}
+            <div className="mt-6 border-t border-slate-200/80 pt-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <MapPin className="h-4 w-4 text-emerald-600" />
+                    Collection Location
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Click on the map, use device GPS, or pick a Bengaluru preset zone.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleUseGPS}
+                  disabled={locating}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-2xs transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-60"
+                >
+                  {locating ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
+                  ) : (
+                    <Navigation className="h-3.5 w-3.5 text-emerald-600" />
+                  )}
+                  <span>Use My GPS</span>
+                </button>
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {BENGALURU_PRESETS.map((preset) => {
+                  const active =
+                    Math.abs(latitude - preset.lat) < 0.0002 &&
+                    Math.abs(longitude - preset.lng) < 0.0002;
+                  return (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      onClick={() => {
+                        setLatitude(preset.lat);
+                        setLongitude(preset.lng);
+                      }}
+                      className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                        active
+                          ? 'border-emerald-600 bg-emerald-600 text-white'
+                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:bg-slate-100'
+                      }`}
+                    >
+                      {preset.name}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-3 h-64 w-full overflow-hidden rounded-xl border border-slate-200">
+                <MapContainer
+                  center={[latitude, longitude]}
+                  zoom={13}
+                  className="h-full w-full"
+                  scrollWheelZoom
+                >
+                  <TileLayer
+                    attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  />
+                  <MapClickHandler
+                    onSelect={(lat, lng) => {
+                      setLatitude(lat);
+                      setLongitude(lng);
+                    }}
+                  />
+                  <MapRecenter lat={latitude} lng={longitude} />
+                  <Marker position={[latitude, longitude]} />
+                </MapContainer>
+              </div>
+
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="lat-input"
+                    className="text-xs font-medium text-slate-600"
+                  >
+                    Latitude (&deg;N)
+                  </label>
+                  <input
+                    id="lat-input"
+                    type="number"
+                    step="0.000001"
+                    value={latitude}
+                    onChange={(e) => setLatitude(parseFloat(e.target.value) || 0)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50/70 px-3 py-1.5 font-mono text-xs text-slate-800 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="lng-input"
+                    className="text-xs font-medium text-slate-600"
+                  >
+                    Longitude (&deg;E)
+                  </label>
+                  <input
+                    id="lng-input"
+                    type="number"
+                    step="0.000001"
+                    value={longitude}
+                    onChange={(e) => setLongitude(parseFloat(e.target.value) || 0)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50/70 px-3 py-1.5 font-mono text-xs text-slate-800 tabular-nums focus:border-emerald-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                  />
+                </div>
+              </div>
+            </div>
+
             {errorMsg && (
-              <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-800">
+              <div className="mt-5 flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
                 <span>{errorMsg}</span>
               </div>
@@ -554,235 +679,184 @@ export default function CitizenCaptureView({ onAnalysisComplete }) {
             <button
               type="submit"
               disabled={submitting}
-              className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Running YOLOv8 + Circularity Assessment...</span>
+                  <span>Analyzing Waste Batch...</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="h-4 w-4" />
-                  <span>Analyze &amp; Calculate Recovery Value</span>
+                  <span>Analyze Waste</span>
                 </>
               )}
             </button>
           </div>
-        </div>
+        </form>
 
-        {/* Right Column: Geolocation Picker + Mini Leaflet Map */}
-        <div className="space-y-6 lg:col-span-6">
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+        {/* Right Column: Reporting Guidance, Specs, Location Info & Recent Reports Summary */}
+        <div className="space-y-6 lg:col-span-5">
+          {/* Reporting Instructions & Specifications */}
+          <div className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-sm sm:p-6">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <ClipboardList className="h-4 w-4 text-emerald-600" />
+              Reporting Guidelines
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Follow these steps to ensure accurate AI classification and geospatial clustering.
+            </p>
+
+            <ol className="mt-4 space-y-2.5 text-xs text-slate-600">
+              <li className="flex items-start gap-2.5">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-semibold text-white">
+                  1
+                </span>
+                <span>
+                  <strong className="text-slate-800">Capture clear imagery:</strong> Center the waste item under even lighting and avoid severe motion blur.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-semibold text-white">
+                  2
+                </span>
+                <span>
+                  <strong className="text-slate-800">Enter batch weight:</strong> Provide estimated mass (<code className="rounded bg-slate-100 px-1 py-0.5 text-[11px]">0.1–500 kg</code>) for INR reference valuation.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-900 text-[11px] font-semibold text-white">
+                  3
+                </span>
+                <span>
+                  <strong className="text-slate-800">Confirm coordinates:</strong> Pin the collection site so DBSCAN hotspot analytics map it accurately.
+                </span>
+              </li>
+            </ol>
+
+            <div className="mt-5 grid grid-cols-1 gap-3 border-t border-slate-200/80 pt-4 sm:grid-cols-2">
+              <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                  <FileImage className="h-3.5 w-3.5 text-emerald-600" />
+                  Accepted Formats
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                  JPG, PNG, or WebP up to <strong>10 MB</strong>. Direct webcam &amp; mobile capture supported.
+                </p>
+              </div>
+              <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                  <Compass className="h-3.5 w-3.5 text-emerald-600" />
+                  Active Coordinates
+                </div>
+                <p className="mt-1 font-mono text-[11px] font-medium text-slate-700 tabular-nums">
+                  {Number(latitude).toFixed(4)}&deg;N, {Number(longitude).toFixed(4)}&deg;E
+                </p>
+                <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                  {activePreset ? activePreset.name : 'Custom pinned location'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Recent Reports Summary */}
+          <div className="rounded-xl border border-slate-200/90 bg-white p-5 shadow-sm sm:p-6">
+            <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-                  <MapPin className="h-4 w-4 text-emerald-600" />
-                  2. Collection Coordinates (Bengaluru GIS)
-                </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Click anywhere on the map, use device GPS, or pick a campus/city hub.
+                <h2 className="text-sm font-semibold text-slate-900">Recent Reports Summary</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {totalReportsCount > 0
+                    ? `Latest 6 of ${formatNumber(totalReportsCount, 0)} logged reports`
+                    : 'Recent collection batches logged in MySQL'}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={handleUseGPS}
-                disabled={locating}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                onClick={loadRecentReports}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
               >
-                {locating ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Navigation className="h-3.5 w-3.5" />
-                )}
-                <span>Use My GPS</span>
+                <RefreshCw className={`h-3.5 w-3.5 ${reportsLoading ? 'animate-spin' : ''}`} />
+                Refresh
               </button>
             </div>
 
-            {/* Quick Presets */}
-            <div className="mt-3 flex flex-wrap gap-1.5">
-              {BENGALURU_PRESETS.map((preset) => {
-                const active =
-                  Math.abs(latitude - preset.lat) < 0.0002 &&
-                  Math.abs(longitude - preset.lng) < 0.0002;
-                return (
-                  <button
-                    key={preset.name}
-                    type="button"
-                    onClick={() => {
-                      setLatitude(preset.lat);
-                      setLongitude(preset.lng);
-                    }}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
-                      active
-                        ? 'bg-emerald-600 text-white shadow-sm'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    {preset.name}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Interactive Leaflet Map */}
-            <div className="mt-4 h-64 w-full overflow-hidden rounded-xl border border-slate-200">
-              <MapContainer
-                center={[latitude, longitude]}
-                zoom={13}
-                className="h-full w-full"
-                scrollWheelZoom
-              >
-                <TileLayer
-                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                />
-                <MapClickHandler
-                  onSelect={(lat, lng) => {
-                    setLatitude(lat);
-                    setLongitude(lng);
-                  }}
-                />
-                <MapRecenter lat={latitude} lng={longitude} />
-                <Marker position={[latitude, longitude]} />
-              </MapContainer>
-            </div>
-
-            {/* Coordinate Inputs */}
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs font-semibold text-slate-600">Latitude (&deg;N)</label>
-                <input
-                  type="number"
-                  step="0.000001"
-                  value={latitude}
-                  onChange={(e) => setLatitude(parseFloat(e.target.value) || 0)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm font-mono text-slate-800 focus:border-emerald-500 focus:outline-none"
-                />
+            {reportsLoading ? (
+              <div className="mt-4 space-y-2.5">
+                {[1, 2, 3, 4].map((n) => (
+                  <div
+                    key={n}
+                    className="h-16 animate-pulse rounded-lg border border-slate-100 bg-slate-100/80"
+                  />
+                ))}
               </div>
-              <div>
-                <label className="text-xs font-semibold text-slate-600">Longitude (&deg;E)</label>
-                <input
-                  type="number"
-                  step="0.000001"
-                  value={longitude}
-                  onChange={(e) => setLongitude(parseFloat(e.target.value) || 0)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm font-mono text-slate-800 focus:border-emerald-500 focus:outline-none"
-                />
+            ) : reportsError ? (
+              <div className="mt-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <span>{reportsError}</span>
               </div>
-            </div>
-          </div>
-        </div>
-      </form>
-
-      {/* Recent Collection Logs */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-slate-900">Recent Waste Collection Reports</h2>
-            <p className="text-xs text-slate-500">
-              Latest entries logged in MySQL (`waste_reports`). Click any item to open View B analysis.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={loadRecentReports}
-            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-          >
-            Refresh
-          </button>
-        </div>
-
-        {reportsLoading ? (
-          <div className="flex items-center justify-center py-8 text-sm text-slate-500">
-            <Loader2 className="mr-2 h-4 w-4 animate-spin text-emerald-600" />
-            Loading recent reports...
-          </div>
-        ) : reportsError ? (
-          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
-            <strong>Database Notice:</strong> {reportsError}
-          </div>
-        ) : recentReports.length === 0 ? (
-          <div className="mt-4 rounded-xl border border-dashed border-slate-200 py-8 text-center text-sm text-slate-500">
-            No waste reports found yet. Upload an image above or run{' '}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">
-              python backend/scripts/seed.py
-            </code>{' '}
-            to populate synthetic Bengaluru records.
-          </div>
-        ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">ID</th>
-                  <th className="px-4 py-3">Material</th>
-                  <th className="px-4 py-3">Weight</th>
-                  <th className="px-4 py-3">Circularity</th>
-                  <th className="px-4 py-3">Ref. Value (INR)</th>
-                  <th className="px-4 py-3">Recorded</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
+            ) : recentReports.length === 0 ? (
+              <div className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 py-8 text-center text-xs text-slate-500">
+                No waste reports logged yet. Submit an image on the left to create the first record.
+              </div>
+            ) : (
+              <div className="mt-4 divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200/80">
                 {recentReports.map((r) => {
-                  const mat = r.detection?.material_type || 'Pending';
+                  const mat = canonicalizeMaterialLabel(r.detection?.material_type || 'Pending');
                   const score = r.recovery_assessment?.circularity_score;
                   const level = r.recovery_assessment?.recoverability_level;
                   const vMin = r.recovery_assessment?.reference_value_min;
                   const vMax = r.recovery_assessment?.reference_value_max;
 
                   return (
-                    <tr key={r.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-mono text-xs text-slate-500">#{r.id}</td>
-                      <td className="px-4 py-3 font-semibold capitalize text-slate-900">{mat}</td>
-                      <td className="px-4 py-3 text-slate-700">{formatNumber(r.quantity_kg, 1)} kg</td>
-                      <td className="px-4 py-3">
-                        {score != null ? (
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getRecoverabilityBadgeClass(
-                              level
-                            )}`}
-                          >
-                            {formatNumber(score, 1)} / 100
+                    <div
+                      key={r.id}
+                      className="flex items-center justify-between gap-3 bg-white px-3.5 py-3 transition-colors hover:bg-slate-50/80"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-[11px] font-medium text-slate-400">
+                            #{r.id}
                           </span>
-                        ) : (
-                          <span className="text-xs text-slate-400">Pending</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-xs font-semibold text-slate-800">
-                        {vMin != null ? `${formatINR(vMin)} – ${formatINR(vMax)}` : '—'}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-500">
-                        {formatDateTime(r.recorded_at)}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/analysis/${r.id}`)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            Inspect
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteReport(r.id)}
-                            title="Delete report"
-                            className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          <span className="truncate text-xs font-semibold text-slate-900">
+                            {mat}
+                          </span>
+                          {score != null && (
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${getRecoverabilityBadgeClass(
+                                level
+                              )}`}
+                            >
+                              {formatNumber(score, 1)}/100
+                            </span>
+                          )}
                         </div>
-                      </td>
-                    </tr>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500 tabular-nums">
+                          <span>{formatNumber(r.quantity_kg, 1)} kg</span>
+                          <span>
+                            {vMin != null ? `${formatINR(vMin)} – ${formatINR(vMax)}` : 'Pending'}
+                          </span>
+                          <span className="hidden sm:inline">{formatDateTime(r.recorded_at)}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/analysis/${r.id}`)}
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          Inspect
+                        </button>
+                      </div>
+                    </div>
                   );
                 })}
-              </tbody>
-            </table>
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

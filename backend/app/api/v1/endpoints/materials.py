@@ -14,6 +14,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
+from backend.app.core.security import require_admin
+from backend.app.models.models import User
 from backend.app.schemas.schemas import MaterialReferenceResponse
 from backend.app.services import material_service
 
@@ -32,6 +34,7 @@ router = APIRouter()
 )
 def list_materials(
     db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
 ):
     return material_service.list_materials(db)
 
@@ -45,6 +48,7 @@ def list_materials(
 def get_material(
     material_code: str,
     db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
 ):
     material = material_service.get_material_by_code(db, material_code.upper())
     if not material:

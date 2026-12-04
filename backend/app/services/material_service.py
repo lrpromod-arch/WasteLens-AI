@@ -29,8 +29,4 @@ def get_material_by_code(
     material_code: str,
 ) -> Optional[MaterialReference]:
     """Fetch a single material reference by its unique code."""
-    return (
-        db.query(MaterialReference)
-        .filter(MaterialReference.material_code == material_code)
-        .first()
-    )
+    return db.query(MaterialReference).filter(MaterialReference.material_code == material_code).first()

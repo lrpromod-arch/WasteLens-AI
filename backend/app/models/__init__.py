@@ -7,6 +7,8 @@ from backend.app.models.enums import (
 )
 from backend.app.models.models import (
     User,
+    TokenRevocation,
+    PasswordResetToken,
     WasteReport,
     Detection,
     RecoveryAssessment,
@@ -23,6 +25,8 @@ __all__ = [
     "ImpactLevel",
     "ReportStatus",
     "User",
+    "TokenRevocation",
+    "PasswordResetToken",
     "WasteReport",
     "Detection",
     "RecoveryAssessment",

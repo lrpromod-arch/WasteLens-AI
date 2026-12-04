@@ -9,6 +9,7 @@
 
 ## 1. Authentication & Headers
 - In development/evaluation mode, endpoints do not enforce bearer tokens to facilitate rapid testing and academic demonstration.
+- Password reset uses email delivery. Configure `SMTP_HOST`, `SMTP_FROM`, and the other `SMTP_*` settings in `.env`; `PUBLIC_APP_URL` controls the link host. Reset links expire after 30 minutes and can only be used once.
 - Content types:
   - Standard payloads: `application/json`
   - Upload endpoints (`/api/analyze`, `/api/reports`): `multipart/form-data`
@@ -19,6 +20,8 @@
 
 | Method | Endpoint | Description | Module |
 |---|---|---|---|
+| `POST` | `/api/auth/password-reset/request` | Request a one-time reset link by email | Auth |
+| `POST` | `/api/auth/password-reset/confirm` | Set a new password using a reset token | Auth |
 | `POST` | `/api/analyze` | Upload waste image + metadata $\rightarrow$ Full M2 YOLO detection & M3 recovery assessment | M1, M2, M3 |
 | `POST` | `/api/reports` | Create manual waste collection log | M1 |
 | `GET` | `/api/reports` | List historical waste reports (with pagination and filters) | M1 |
@@ -35,6 +38,41 @@
 ---
 
 ## 3. Detailed Endpoint Specifications
+
+### `POST /api/auth/password-reset/request`
+Requests a password reset email. The response is the same whether or not the email belongs to an active account.
+
+- **Request Body:**
+```json
+{
+  "email": "reporter@example.com"
+}
+```
+
+- **Response:** `202 Accepted`
+```json
+{
+  "message": "If an account exists for that email, a password reset link will be sent."
+}
+```
+
+### `POST /api/auth/password-reset/confirm`
+Consumes a valid, one-time reset token and updates the password. Existing access tokens are invalidated.
+
+- **Request Body:**
+```json
+{
+  "token": "one-time-token-from-email",
+  "password": "A new strong password"
+}
+```
+
+- **Response:** `200 OK`
+```json
+{
+  "message": "Password updated. You can now sign in with your new password."
+}
+```
 
 ### `POST /api/analyze`
 Submits an image for automated end-to-end computer vision analysis and circular economic appraisal.

@@ -39,6 +39,8 @@ node_modules/
 frontend/dist/
 frontend/dist-ssr/
 frontend/.eslintcache
+frontend/test-results/
+frontend/audit-before.json
 *.log
 npm-debug.log*
 yarn-debug.log*
@@ -67,6 +69,7 @@ data/downloads/
 uploads/
 backend/uploads/
 *.sqlite3
+data/primary_cleanup_backup*.json
 
 # IDE & OS
 .vscode/
